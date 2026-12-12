@@ -17,3 +17,15 @@ not for business or paid work, and its code must **never** be copied into this r
    segment is the effected video with captions on (captions can be transcribed from it).
 4. Run `./studio.sh qc` on the final file: re-encodes can shift loudness, so re-master if it fails
    (render a one-segment plan of the file: the engine masters to -14 LUFS).
+
+## What works (learned on real footage)
+- Effects that sit **behind the head** (`backdrop-word`, `knockout-text`, `confetti-slam`, `led-sign`, the
+  `phone-fan` headline) need clear sky above the person. In a close selfie with the face high in frame the
+  words get hidden: use motion effects there instead (`dot-reveal`, `spotlight`, `lean-in`, `orbit`,
+  `phone-fan` with `"text": " "`, `logo-pop`) and add the words in the studio pass, on boxes, over the chest.
+- For app or product screens, crop the phone screen out of store screenshots (no frame, no headline, rounded
+  corners as PNG alpha) and pass the folder as `images` to `orbit`, `phone-fan` or `carousel-spin`.
+- Base render: one long segment, graded, no titles, no fades. Effects pass. Then the studio pass on top:
+  titles (avoid the `words` animation with `box`: unrevealed words show as empty boxes), music, sound
+  effects on each effect's start, fade out, mastering.
+- Time effects to the music's bars (`studio music` prints them), so every effect change lands on a beat.
