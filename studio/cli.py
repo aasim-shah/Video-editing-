@@ -93,6 +93,11 @@ def cmd_music(a):
     print("beats:", " ".join(f"{b:.3f}" for b in info["beats"]))
 
 
+def cmd_motion(a):
+    from .motion import render_scene
+    render_scene(Path(a.scene), Path(a.out))
+
+
 def cmd_grades(a):
     from .grades import GRADES
     for n, g in GRADES.items():
@@ -214,6 +219,8 @@ def main(argv=None):
     s.add_argument("--mood", default="lofi"); s.add_argument("--bpm", type=float)
     s.add_argument("--drop", type=float, help="seconds: filtered intro until here, then drums come in")
     s.add_argument("--seed", type=int, default=7); s.set_defaults(fn=cmd_music)
+    s = sub.add_parser("motion", help="render a motion-graphics scene (3D phone, kinetic type, logo)")
+    s.add_argument("scene"); s.add_argument("out"); s.set_defaults(fn=cmd_motion)
     s = sub.add_parser("grades", help="list colour grades"); s.set_defaults(fn=cmd_grades)
     s = sub.add_parser("tts", help="offline voiceover (Piper)")
     s.add_argument("text", nargs="?"); s.add_argument("--text-file"); s.add_argument("--out", default="vo.wav")

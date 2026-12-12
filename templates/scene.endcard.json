@@ -1,0 +1,10 @@
+{"_about": "Logo end card: icon pops with a twist, wordmark rises, tagline fades in. 1.25 s.",
+ "size": [1080, 1920], "fps": 30, "dur": 1.25, "fade_out": 0.3,
+ "bg": {"type": "glow", "base": "#F4F5FC", "strength": 0.7, "glows": [["#FF6A32", 0.05, 0.05, 0.7], ["#60B3D0", 0.95, 0.95, 0.7]]},
+ "layers": [
+  {"type": "image", "file": "../raw/icon.png", "width": 0.3, "shadow": 0.22,
+   "keys": [{"t": 0, "y": 0.42, "scale": 0.01, "roll": -25}, {"t": 0.45, "y": 0.42, "scale": 1.0, "roll": 0, "ease": "back"},
+            {"t": 1.25, "y": 0.415, "scale": 1.05, "ease": "linear"}]},
+  {"type": "text", "lines": ["AppName"], "at": 0.22, "y": 0.57, "size": 0.13, "color": "#14151A"},
+  {"type": "text", "lines": ["The one-line promise."], "accent": ["promise."], "at": 0.45, "y": 0.635, "size": 0.042, "weight": 600, "color": "#5A5E6E", "anim": "fade"}
+ ]}

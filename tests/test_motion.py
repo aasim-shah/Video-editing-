@@ -1,0 +1,43 @@
+import json
+
+import numpy as np
+
+from studio.media import probe
+from studio.motion import EASE, keyed, project, render_scene
+
+
+def test_keyframes_ease_and_hold():
+    keys = [{"t": 0, "x": 0.0}, {"t": 1, "x": 1.0, "ease": "linear"}]
+    assert keyed(keys, -1)["x"] == 0.0 and keyed(keys, 2)["x"] == 1.0
+    assert keyed(keys, 0.5)["x"] == 0.5
+    assert keyed(keys, 0.5)["scale"] == 1.0          # untouched props keep defaults
+    for name, f in EASE.items():
+        assert abs(f(0.0)) < 1e-6 and abs(f(1.0) - 1) < 1e-6, name
+
+
+def test_projection_is_centred_and_shrinks_with_depth():
+    s = dict(x=0.5, y=0.5, z=0.0, scale=1.0, yaw=0.0, pitch=0.0, roll=0.0)
+    p = project(100, 200, s, 1000, 1000)
+    assert np.allclose(p.mean(0), [500, 500], atol=0.5)
+    far = project(100, 200, dict(s, z=1.0), 1000, 1000)
+    assert np.ptp(far[:, 0]) < np.ptp(p[:, 0])
+
+
+def test_scene_renders_phone_text_and_image(tmp_path):
+    from pathlib import Path
+    fx = Path(__file__).parent / "fixtures" / "astronaut.jpg"
+    scene = {"size": [180, 320], "fps": 10, "dur": 0.6,
+             "bg": {"type": "glow", "base": "#F4F5FC", "glows": [["#FF6A32", 0.1, 0.1, 0.6]]},
+             "layers": [
+                 {"type": "phone", "width": 0.5, "screens": [[str(fx), 0], [str(fx), 0.3]],
+                  "keys": [{"t": 0, "y": 1.4, "pitch": 40}, {"t": 0.4, "y": 0.6, "ease": "expo"}]},
+                 {"type": "text", "lines": ["Every photo.", "One place."], "accent": ["place."], "y": 0.15},
+                 {"type": "text", "lines": ["boxed line"], "box": "#14151A", "color": "#FFFFFF", "y": 0.85},
+                 {"type": "image", "file": str(fx), "width": 0.2,
+                  "keys": [{"t": 0, "scale": 0.01}, {"t": 0.3, "scale": 1, "ease": "back"}]}]}
+    path = tmp_path / "scene.json"
+    path.write_text(json.dumps(scene))
+    out = render_scene(path, tmp_path / "scene.mp4", log=lambda *a: None)
+    info = probe(out)
+    assert (info.width, info.height) == (180, 320)
+    assert abs(info.duration - 0.6) < 0.15

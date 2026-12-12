@@ -74,7 +74,7 @@ stays on your machine.
 It is licensed for **personal, non-commercial use only** and is not part of this project.
 
 ## Licences
-Engine code: MIT (see `LICENSE`). Fonts in `assets/fonts/` are under the SIL Open Font License or Apache 2.0
+Engine code: MIT (see `LICENSE`). Fonts in `assets/fonts/` (incl. Manrope) are under the SIL Open Font License or Apache 2.0
 (licence files alongside). `models/face_detection_yunet_2023mar.onnx` is from OpenCV Zoo (MIT,
 `models/LICENSE-yunet.txt`). `tests/fixtures/astronaut.jpg` is a public-domain NASA photo (via scikit-image).
 Sound effects (`studio/sfx.py`) and music beds (`studio/music.py`) are synthesised from scratch, so no sample

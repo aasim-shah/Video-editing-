@@ -155,6 +155,7 @@ def font_file(family: str) -> Path | None:
         "playfair display": "PlayfairDisplay.ttf",
         "permanent marker": "PermanentMarker-Regular.ttf",
         "space mono": "SpaceMono-Bold.ttf",
+        "manrope": "Manrope-Variable.ttf",
     }
     name = table.get(family.lower())
     if name and (FONTS_DIR / name).exists():

@@ -1,0 +1,12 @@
+{"_about": "3D phone flies in, settles, drifts; screen swaps on a beat; two lines of kinetic type. 2.5 s = one bar at 96 BPM.",
+ "size": [1080, 1920], "fps": 30, "dur": 2.5,
+ "bg": {"type": "glow", "base": "#F4F5FC", "strength": 0.7,
+        "glows": [["#FF6A32", 0.05, 0.05, 0.7], ["#60B3D0", 0.95, 0.95, 0.7], ["#FFC2A7", 0.9, 0.2, 0.4]]},
+ "layers": [
+  {"type": "phone", "width": 0.5, "screens": [["../raw/screen1.png", 0], ["../raw/screen2.png", 1.25]],
+   "keys": [{"t": 0, "y": 1.45, "z": 0.3, "yaw": -30, "pitch": 45, "roll": 12},
+            {"t": 0.7, "y": 0.63, "yaw": -14, "pitch": 8, "roll": -2, "ease": "expo"},
+            {"t": 2.5, "y": 0.61, "z": -0.05, "yaw": 12, "pitch": 4, "roll": 1, "ease": "inout"}]},
+  {"type": "text", "lines": ["Every photo.", "One private place."], "accent": ["private"], "at": 0.12, "out": 1.15, "y": 0.135, "size": 0.085},
+  {"type": "text", "lines": ["Second feature", "in two lines."], "accent": ["two"], "at": 1.3, "y": 0.135, "size": 0.085}
+ ]}
