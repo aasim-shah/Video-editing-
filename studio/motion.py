@@ -451,6 +451,87 @@ def person_mask(rgb: np.ndarray) -> np.ndarray:
     return res.confidence_masks[0].numpy_view()[..., 0].astype(np.float32)
 
 
+def person_mask_hd(rgb: np.ndarray) -> np.ndarray:
+    """Person matte with a sharper head. The segmenter squeezes the whole frame into 256x256, so a 1080-wide
+    head gets about 100 pixels of detail; a second pass on a square around the head gives it 2-3x more,
+    which is where the edge is looked at (hair, cap, ears). The two passes are blended with a soft window."""
+    H, W = rgb.shape[:2]
+    m = person_mask(rgb)
+    rows = np.where((m > 0.5).sum(1) > W * 0.02)[0]
+    if not len(rows):
+        return m
+    top = int(rows[0])
+    band = m[top: top + max(8, W // 4)] > 0.5
+    cols = np.where(band.any(0))[0]
+    cx = int(cols.mean()) if len(cols) else W // 2
+    size = int(min(W, H) * 0.8)
+    x0 = int(np.clip(cx - size // 2, 0, W - size))
+    y0 = int(np.clip(top - size * 0.12, 0, H - size))
+    head = person_mask(np.ascontiguousarray(rgb[y0:y0 + size, x0:x0 + size]))
+    head = cv2.resize(head, (size, size), interpolation=cv2.INTER_LINEAR)
+    win = np.ones((size, size), np.float32)
+    f = size // 6                                         # feather the inner edges of the window
+    ramp = np.linspace(0, 1, f, dtype=np.float32)
+    if y0 + size < H:
+        win[-f:] *= ramp[::-1, None]
+    if x0 > 0:
+        win[:, :f] *= ramp[None]
+    if x0 + size < W:
+        win[:, -f:] *= ramp[None, ::-1]
+    roi = m[y0:y0 + size, x0:x0 + size]
+    m[y0:y0 + size, x0:x0 + size] = roi * (1 - win) + head * win
+    return m
+
+
+def _box(x: np.ndarray, r: int) -> np.ndarray:
+    return cv2.boxFilter(x, -1, (2 * r + 1, 2 * r + 1), borderType=cv2.BORDER_REFLECT)
+
+
+def _guided(guide: np.ndarray, p: np.ndarray, r: int, eps: float) -> np.ndarray:
+    """Colour guided filter (He et al.): reshapes a coarse matte so its edge follows the real edges of the
+    picture (hair, cap brim, shirt) instead of the segmenter's 256-pixel blur. Runs at half size for speed."""
+    H, W = p.shape
+    s = 2
+    I = cv2.resize(guide, (W // s, H // s), interpolation=cv2.INTER_AREA)
+    q = cv2.resize(p, (W // s, H // s), interpolation=cv2.INTER_AREA)
+    r = max(1, r // s)
+    mI = _box(I, r)
+    mp = _box(q, r)
+    cov = _box(I * q[..., None], r) - mI * mp[..., None]
+    var = np.empty(I.shape[:2] + (3, 3), np.float32)
+    for i in range(3):
+        for j in range(i, 3):
+            v = _box(I[..., i] * I[..., j], r) - mI[..., i] * mI[..., j]
+            var[..., i, j] = var[..., j, i] = v
+    var += np.eye(3, dtype=np.float32) * eps
+    a = np.linalg.solve(var, cov[..., None])[..., 0]
+    b = mp - (a * mI).sum(-1)
+    a = cv2.resize(_box(a, r), (W, H), interpolation=cv2.INTER_LINEAR)
+    b = cv2.resize(_box(b, r), (W, H), interpolation=cv2.INTER_LINEAR)
+    return np.clip((a * guide).sum(-1) + b, 0, 1)
+
+
+def refine_matte(rgb: np.ndarray, coarse: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Turn the segmenter's soft, low-resolution matte into a crisp one, and clean the colour fringe.
+
+    1. guided filter snaps the matte to the picture's own edges;
+    2. a steep curve makes the edge sharp (about 1-2 px of anti-aliasing, like a pro rotoscope);
+    3. colour decontamination: edge pixels still carry some of the old background, which reads as a
+       dark or grey halo on a white backdrop, so they take the colour of the person just inside the edge.
+    Returns (alpha, cleaned rgb)."""
+    H, W = coarse.shape
+    a = _guided(rgb, coarse, r=max(4, W // 180), eps=1e-4)
+    a = np.clip((a - 0.38) / 0.24, 0, 1)
+    a = a * a * (3 - 2 * a)                                   # smoothstep: crisp but not jagged
+    core = (a > 0.97).astype(np.float32)
+    k = max(3, W // 200) | 1
+    num = cv2.GaussianBlur(rgb * core[..., None], (0, 0), k)
+    den = cv2.GaussianBlur(core, (0, 0), k)[..., None]
+    inside = np.where(den > 1e-3, num / np.maximum(den, 1e-3), rgb)
+    w = np.clip((a - 0.55) / 0.4, 0, 1)[..., None]
+    return a, rgb * w + inside * (1 - w)
+
+
 class VideoLayer:
     """Footage in a scene: full frame, inside a box (split screens, picture-in-picture), or cut out
     (`matte`: the person only, over whatever is drawn below, so text can sit behind them)."""
@@ -475,13 +556,14 @@ class VideoLayer:
         self.hits = spec.get("shake", [])
         self.vignette = float(spec.get("vignette", 0))
         self.matte = bool(spec.get("matte"))
-        self.shadow = float(spec.get("shadow", 0.3))
+        self.shadow = float(spec.get("shadow", 0.18))
+        self.sharpen = float(spec.get("sharpen", 0.5 if spec.get("matte") else 0))  # crisp cut-outs pop
         self.outline = spec.get("outline")               # e.g. ["#FFFFFF", 0.012]: sticker-style stroke
         self.radius = float(spec.get("radius", 0.04))
         self._mask = None
         # Where the person runs off the source frame (shoulders, chest) the cut would show a straight edge once
         # scaled down: fade the matte out towards the frame's sides and bottom.
-        fade = float(spec.get("edge_fade", 0.07))
+        fade = float(spec.get("edge_fade", 0.05))
         yy, xx = np.mgrid[0:vh, 0:vw].astype(np.float32)
         side = np.clip(np.minimum(xx, vw - 1 - xx) / max(fade * vw, 1), 0, 1)
         bottom = np.clip((vh - 1 - yy) / max(fade * 1.6 * vh, 1), 0, 1)
@@ -508,6 +590,14 @@ class VideoLayer:
         img = self.frame()
         s = shake(keyed(self.keys, t), self.hits, t)
         H, W = self.H, self.W
+        if self.matte:
+            m = person_mask_hd(img)
+            if self._mask is not None:
+                m = 0.7 * m + 0.3 * self._mask              # calm flicker without dragging a ghost edge
+            self._mask = m
+            alpha, img = refine_matte(img, m)
+        if self.sharpen:                                    # unsharp mask: phone footage is often soft
+            img = np.clip(img + self.sharpen * (img - cv2.GaussianBlur(img, (0, 0), 2.0)), 0, 1)
 
         def warp(src, sc, border=cv2.BORDER_REFLECT):
             M = cv2.getRotationMatrix2D((W * s["x"], H * s["y"]), s["roll"], sc)
@@ -526,16 +616,13 @@ class VideoLayer:
             out = out * self.vmask
         a = s["opacity"]
         if self.matte:
-            m = person_mask(img)
-            self._mask = m if self._mask is None else 0.55 * m + 0.45 * self._mask   # calm edge flicker
-            m = np.clip((self._mask - 0.25) / 0.5, 0, 1)
-            m = cv2.GaussianBlur(m, (0, 0), 1.2) * self.edge
+            m = alpha * self.edge
             if not identity:
                 m = warp(m, s["scale"], cv2.BORDER_CONSTANT)
             m3 = m[..., None] * a
             if self.shadow:
-                sh = cv2.GaussianBlur(m, (0, 0), W * 0.02)
-                off = int(H * 0.012)
+                sh = cv2.GaussianBlur(m, (0, 0), W * 0.03)       # soft floor shadow, not a halo
+                off = int(H * 0.02)
                 sha = np.zeros_like(sh)
                 sha[off:, off // 2:] = sh[:-off, : W - off // 2]
                 _over(canvas, np.zeros(3, np.float32), (sha * self.shadow * a)[..., None])
