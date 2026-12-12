@@ -86,6 +86,13 @@ def cmd_sfx(a):
         print(f"{n:14s} {d}")
 
 
+def cmd_music(a):
+    from .music import make_music
+    info = make_music(Path(a.out), a.dur, a.mood, a.bpm, a.drop, a.seed)
+    print(json.dumps({k: v for k, v in info.items() if k != "beats"}))
+    print("beats:", " ".join(f"{b:.3f}" for b in info["beats"]))
+
+
 def cmd_grades(a):
     from .grades import GRADES
     for n, g in GRADES.items():
@@ -202,6 +209,11 @@ def main(argv=None):
     s.add_argument("--start", type=float, default=0); s.add_argument("--end", type=float); s.set_defaults(fn=cmd_faces)
     s = sub.add_parser("sfx", help="list built-in sound effects, or print one's path")
     s.add_argument("name", nargs="?"); s.set_defaults(fn=cmd_sfx)
+    s = sub.add_parser("music", help="original music bed (lofi | dreamy | upbeat), prints beat times")
+    s.add_argument("out"); s.add_argument("--dur", type=float, required=True)
+    s.add_argument("--mood", default="lofi"); s.add_argument("--bpm", type=float)
+    s.add_argument("--drop", type=float, help="seconds: filtered intro until here, then drums come in")
+    s.add_argument("--seed", type=int, default=7); s.set_defaults(fn=cmd_music)
     s = sub.add_parser("grades", help="list colour grades"); s.set_defaults(fn=cmd_grades)
     s = sub.add_parser("tts", help="offline voiceover (Piper)")
     s.add_argument("text", nargs="?"); s.add_argument("--text-file"); s.add_argument("--out", default="vo.wav")

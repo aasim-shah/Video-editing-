@@ -49,3 +49,18 @@ def test_autocut_closes_gaps_and_drops_fillers(media):
     assert r["fillers_removed"] == ["um@0.60"]
     assert len(r["keep"]) == 2
     assert r["keep"][0]["out"] < 1.0 and r["keep"][1]["in"] > 1.5
+
+
+def test_music_bed_is_on_grid_and_beat_tracker_agrees(tmp_path):
+    from studio.analyze import beats
+    from studio.music import MOODS, make_music
+    out = tmp_path / "bed.wav"
+    info = make_music(out, 10.0, "lofi", bpm=96, drop=4.4)
+    assert info["beat"] == 0.625 and info["drop"] == 4.375      # drop snaps to the nearest beat
+    assert info["bars"][:3] == [0.0, 2.5, 5.0]
+    with wave.open(str(out)) as w:
+        assert w.getnframes() / w.getframerate() == pytest.approx(11.5, abs=0.01)
+    found = beats(out)
+    assert found["bpm"] == pytest.approx(96, rel=0.03) or found["bpm"] == pytest.approx(192, rel=0.03)
+    for mood in MOODS:
+        make_music(tmp_path / f"{mood}.wav", 3.0, mood)

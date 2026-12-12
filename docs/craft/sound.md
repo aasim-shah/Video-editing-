@@ -16,6 +16,10 @@ Turn `denoise` off for music performances; it's tuned for speech.
 
 ## Music
 - Choose music for the **emotion**, then the tempo: 90-110 BPM chill/explainer, 115-130 upbeat, 140+ hype.
+- No track? Write one: `studio music raw/music.wav --dur 10 --mood lofi|dreamy|upbeat --bpm 96 --drop 4.4`.
+  It's original (no licence, no copyright claims), prints exact beat/bar times, and `--drop` keeps the
+  intro soft and filtered until the reveal, then opens the filter and brings the drums in. Pick a BPM
+  that makes the video a whole number of bars (96 BPM: one bar = 2.5 s, so 10 s = 4 bars).
 - Cut picture to the music: `studio beats song.mp3`, then put segment boundaries on beats, big moments on downbeats.
 - Start music on the first frame or on the first downbeat after the hook. Fade out 1-2 s, or end on a beat hit.
 - Only use music you have the right to use: royalty-free libraries with a licence for social media, or tracks
