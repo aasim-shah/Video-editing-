@@ -14,7 +14,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .media import MODELS_DIR, StudioError, probe
+from .media import MODELS_DIR, StudioError, probe, to_sdr_filters
 
 YUNET = MODELS_DIR / "face_detection_yunet_2023mar.onnx"
 DETECT_WIDTH = 480  # analysis resolution; plenty for faces that fill a phone frame
@@ -74,7 +74,8 @@ def _decode_small(path: Path, start: float, dur: float, fps: float, width: int) 
     w = min(width, sw) // 2 * 2
     h = int(round(sh * w / sw)) // 2 * 2
     cmd = ["ffmpeg", "-v", "error", "-ss", f"{start:.3f}", "-t", f"{dur:.3f}", "-i", str(path),
-           "-vf", f"fps={fps},scale={w}:{h}", "-f", "rawvideo", "-pix_fmt", "bgr24", "-"]
+           "-vf", ",".join([f"fps={fps}", f"scale={w}:{h}", *to_sdr_filters(info)]),
+           "-f", "rawvideo", "-pix_fmt", "bgr24", "-"]
     raw = subprocess.run(cmd, capture_output=True, stdin=subprocess.DEVNULL).stdout
     n = len(raw) // (w * h * 3)
     frames = [np.frombuffer(raw, np.uint8, w * h * 3, i * w * h * 3).reshape(h, w, 3) for i in range(n)]

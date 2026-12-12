@@ -16,9 +16,10 @@ GRADES: dict[str, dict] = {
     "cinematic": {
         "desc": "Teal shadows, warm skin and highlights, soft S-curve. The classic film look.",
         "chain": [
-            "colorbalance=rs=-0.06:gs=-0.01:bs=0.07:rm=0.03:gm=0:bm=-0.03:rh=0.06:gh=0.01:bh=-0.06",
+            # tuned on real skin: teal in the shadows, only a light warm push in mids/highlights
+            "colorbalance=rs=-0.05:gs=-0.01:bs=0.06:rm=0.015:gm=0:bm=-0.015:rh=0.03:gh=0.005:bh=-0.03",
             "curves=all='0/0.02 0.25/0.21 0.5/0.5 0.75/0.80 1/0.98'",
-            "eq=saturation=0.95",
+            "eq=saturation=0.92",
         ],
     },
     "warm": {

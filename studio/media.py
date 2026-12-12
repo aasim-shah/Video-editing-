@@ -49,6 +49,11 @@ class MediaInfo:
     has_audio: bool = False
     has_video: bool = False
     rotation: int = 0
+    transfer: str = ""          # colour transfer, e.g. arib-std-b67 (HLG) / smpte2084 (PQ) for HDR
+
+    @property
+    def is_hdr(self) -> bool:
+        return self.transfer in ("arib-std-b67", "smpte2084")
 
     @property
     def display_size(self) -> tuple[int, int]:
@@ -125,9 +130,19 @@ def probe(path: str | Path) -> MediaInfo:
         has_audio=a is not None,
         has_video=v is not None and kind != "audio",
         rotation=rotation,
+        transfer=(v.get("color_transfer") or "") if v else "",
     )
     _probe_cache[key] = info
     return info
+
+
+def to_sdr_filters(info: "MediaInfo") -> list[str]:
+    """Tone-map HDR (iPhone HLG / Dolby Vision base layer, PQ) to standard Rec.709 so colours and
+    brightness look right on every phone. Returns [] for normal footage."""
+    if not info.is_hdr:
+        return []
+    return ["zscale=t=linear:npl=203", "format=gbrpf32le", "zscale=p=bt709",
+            "tonemap=tonemap=hable:desat=0", "zscale=t=bt709:m=bt709:r=tv", "format=yuv420p"]
 
 
 def font_file(family: str) -> Path | None:

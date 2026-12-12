@@ -53,3 +53,9 @@ Grade for mood, but keep skin tones natural: viewers forgive anything except gre
 ## Motion
 - Stills always move (Ken Burns). Slow pushes for emotion, faster pans for energy.
 - Keep motion consistent within a sequence (all pushes in, or alternate in/out with purpose).
+
+## iPhone HDR footage
+iPhones record HDR (10-bit HLG / Dolby Vision) by default. The engine detects it and tone-maps to standard
+Rec.709 automatically, everywhere footage is read (render, face tracking, contact sheets, covers), so colours and
+brightness look right on every phone. 60 fps clips make smooth 0.5x slow motion (`"speed": 0.5`).
+Grade real skin gently: check faces on a contact sheet with 2-3 grades side by side before committing.

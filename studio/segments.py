@@ -191,7 +191,9 @@ def _frame_source(seg: Segment, rs: RenderSettings, max_zoom: float):
     sw, sh = info.display_size
     k = min(1.0, max(W / sw, H / sh) * max_zoom * 1.05)
     dw, dh = max(int(sw * k) // 2 * 2, 2), max(int(sh * k) // 2 * 2, 2)
-    vf = [f"setpts=(PTS-STARTPTS)/{seg.speed:.6f}", f"fps={rs.fps}", f"scale={dw}:{dh}:flags=bicubic"]
+    from .media import to_sdr_filters
+    vf = [*to_sdr_filters(info), f"setpts=(PTS-STARTPTS)/{seg.speed:.6f}", f"fps={rs.fps}",
+          f"scale={dw}:{dh}:flags=bicubic"]
     if seg.flip:
         vf.append("hflip")
     if seg.reverse:

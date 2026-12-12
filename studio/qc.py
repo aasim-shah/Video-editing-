@@ -12,8 +12,10 @@ from .media import FONTS_DIR, StudioError, probe, run
 
 
 def grab_frame(video: Path, t: float, width: int = 360) -> np.ndarray:
+    from .media import to_sdr_filters
+    vf = ",".join([f"scale={width}:-2", *to_sdr_filters(probe(video))])
     raw = run(["ffmpeg", "-v", "error", "-ss", f"{t:.3f}", "-i", str(video), "-frames:v", "1",
-               "-vf", f"scale={width}:-2", "-f", "image2pipe", "-vcodec", "png", "-"]).stdout
+               "-vf", vf, "-f", "image2pipe", "-vcodec", "png", "-"]).stdout
     import cv2
     img = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_COLOR)
     if img is None:
@@ -90,7 +92,7 @@ def report(video: str | Path, target_lufs: float = -14.0) -> dict:
     r["video"]["black_segments"] = [
         {"start": float(s), "end": float(e)} for s, e in re.findall(r"black_start:([\d.]+) black_end:([\d.]+)", blk)]
 
-    issues = []
+    issues, notes = [], []
     W, H = r["video"]["width"] or 0, r["video"]["height"] or 0
     if v.get("codec_name") != "h264":
         issues.append("Video codec is not H.264: Instagram/Facebook prefer H.264.")
@@ -99,7 +101,9 @@ def report(video: str | Path, target_lufs: float = -14.0) -> dict:
     if W and H and (W, H) not in ((1080, 1920), (1080, 1350), (1080, 1080), (1920, 1080)):
         issues.append(f"{W}x{H} is not a standard social size (1080x1920 / 1080x1350 / 1080x1080 / 1920x1080).")
     lufs = r["audio"].get("integrated_lufs")
-    if a and lufs is not None and abs(lufs - target_lufs) > 1.5:
+    if a and lufs is not None and lufs <= -60:
+        notes.append("Silent soundtrack: add music inside the Instagram/Facebook app when posting.")
+    elif a and lufs is not None and abs(lufs - target_lufs) > 1.5:
         issues.append(f"Loudness {lufs} LUFS is off target ({target_lufs}).")
     tp = r["audio"].get("true_peak_dbfs")
     if tp is not None and tp > -0.5:
@@ -112,5 +116,6 @@ def report(video: str | Path, target_lufs: float = -14.0) -> dict:
     if dur > 90 and H > W:
         issues.append("Over 90 s: Reels longer than 90 s may not be recommended to non-followers.")
     r["issues"] = issues
+    r["notes"] = notes
     r["ok"] = not issues
     return r

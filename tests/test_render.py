@@ -49,3 +49,27 @@ def test_draft_render_is_half_size(media):
     out = render(media / "sq.json", draft=True, log=lambda *_: None)
     assert out.name == "sq_draft.mp4"
     assert (probe(out).width, probe(out).height) == (540, 540)
+
+
+@needs_ffmpeg
+def test_iphone_hdr_footage_is_tone_mapped(media):
+    """iPhones record HDR (HLG). It must come out as normal-looking SDR, not washed out."""
+    import subprocess
+
+    import numpy as np
+
+    from studio.qc import grab_frame
+    hdr = media / "hdr.mov"
+    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=360x640:r=30:d=1",
+                    "-vf", "format=yuv420p10le",  # tagged as HLG below, like an iPhone clip
+                    "-c:v", "libx265", "-x265-params", "log-level=error", "-color_trc", "arib-std-b67",
+                    "-color_primaries", "bt2020", "-colorspace", "bt2020nc", "-tag:v", "hvc1", str(hdr)], check=True)
+    assert probe(hdr).is_hdr
+    plan = {"format": {"width": 360, "height": 640}, "sources": {"h": "hdr.mov"},
+            "timeline": [{"src": "h", "speed": 0.5}], "grade": "none", "output": "out/hdr.mp4"}
+    (media / "hdr.json").write_text(json.dumps(plan))
+    out = render(media / "hdr.json", log=lambda *_: None)
+    assert not probe(out).is_hdr and probe(out).duration == pytest.approx(2.0, abs=0.1)
+    frame = grab_frame(out, 0.5, 180)
+    assert 40 < float(np.mean(frame)) < 220   # sane SDR brightness
+    assert report(out)["notes"] == [] or "Silent" in report(out)["notes"][0]
