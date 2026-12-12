@@ -98,6 +98,36 @@ def cmd_motion(a):
     render_scene(Path(a.scene), Path(a.out))
 
 
+def cmd_review(a):
+    from .review import review
+    r = review(Path(a.video), Path(a.plan) if a.plan else None)
+    if a.json:
+        print(json.dumps(r, indent=1))
+        return
+    verdict = "PASS" if r["pass"] else ("NOT READY: blocked by " + ", ".join(r["blockers"]) if r["blockers"]
+                                         else "NOT READY (needs 85)")
+    print(f"Director's review: {r['score']}/100  {verdict}")
+    for c in r["checks"]:
+        mark = "ok " if c["score"] >= 0.999 else ("!! " if c["critical"] and c["score"] < 0.7 else
+                                                   ("~  " if c["score"] >= 0.6 else "X  "))
+        print(f"  {mark}{c['check']:34s} {c['detail']}")
+    if r["fixes"]:
+        print("Fix, most important first:")
+        for f in r["fixes"]:
+            print(f"  - {f}")
+    print("Check by eye:")
+    for m in r["manual"]:
+        print(f"  - {m}")
+    if not r["pass"]:
+        sys.exit(1)
+
+
+def cmd_promo(a):
+    from .promo import run_promo
+    r = run_promo(Path(a.brief), skip_build=a.skip_build)
+    print(r["video"])
+
+
 def cmd_grades(a):
     from .grades import GRADES
     for n, g in GRADES.items():
@@ -221,6 +251,13 @@ def main(argv=None):
     s.add_argument("--seed", type=int, default=7); s.set_defaults(fn=cmd_music)
     s = sub.add_parser("motion", help="render a motion-graphics scene (3D phone, kinetic type, logo)")
     s.add_argument("scene"); s.add_argument("out"); s.set_defaults(fn=cmd_motion)
+    s = sub.add_parser("review", help="director's review: score a render against pro standards (85+, no blockers)")
+    s.add_argument("video"); s.add_argument("--plan"); s.add_argument("--json", action="store_true")
+    s.set_defaults(fn=cmd_review)
+    s = sub.add_parser("promo", help="app/product promo reel from a short brief (3D phones, kinetic type, end card)")
+    s.add_argument("brief"); s.add_argument("--skip-build", action="store_true",
+                                            help="keep hand-edited scenes/plan, just re-render")
+    s.set_defaults(fn=cmd_promo)
     s = sub.add_parser("grades", help="list colour grades"); s.set_defaults(fn=cmd_grades)
     s = sub.add_parser("tts", help="offline voiceover (Piper)")
     s.add_argument("text", nargs="?"); s.add_argument("--text-file"); s.add_argument("--out", default="vo.wav")

@@ -22,6 +22,10 @@ Built only on open-source tools with permissive licences: **ffmpeg**, **OpenCV**
 | **Analysis** | transcripts, silence and scene detection, **beat/tempo detection** for cutting on the beat |
 | **Delivery** | H.264/AAC social spec, QC report (loudness, peaks, black frames, format), contact sheets, **cover images** with face-aware title placement |
 | **Voiceover** | offline TTS voices (Piper), or the ElevenLabs connector when available |
+| **Motion design** | `studio motion`: **3D phone mockups** (perspective, shadow, adaptive motion blur, screen swaps, scrolling captures, screen recordings, tap ripples), **kinetic type** (mask reveals, accent words, pills), logo end cards, light leaks, camera shake, zoom-blur punches |
+| **App promos** | `studio promo brief.json`: hook, three features in 3D phones, outro and end card, original music cut to the bars and full sound design, in one command |
+| **Music** | `studio music`: original lofi / dreamy / upbeat beds at any tempo with a filtered-intro drop; prints beat and bar times |
+| **Director's review** | `studio review`: scores a render against pro short-form standards (hook text at frame 0, bold short type, product in a device, motion every bar, cuts on beats, a sound on every cut, loudness, ending) and blocks delivery below 85 |
 
 ![Demo: voiceover-driven 4:5 post with boxed captions transcribed from the voice, beat-synced cuts, whip/slide/flash transitions](docs/images/demo-voiceover.jpg)
 
@@ -33,6 +37,7 @@ bash scripts/setup.sh --full      # ffmpeg check, Python env, captions + voices
 # put footage in projects/my-first-reel/raw/, edit plan.json (docs/PLAN.md), then:
 ./studio.sh render projects/my-first-reel/plan.json --draft
 ./studio.sh render projects/my-first-reel/plan.json
+./studio.sh review projects/my-first-reel/out/final.mp4 --plan projects/my-first-reel/plan.json
 ./studio.sh qc projects/my-first-reel/out/final.mp4
 ```
 Or just open the repo with Claude Code and say: *"Here's my clip, make it a reel."*

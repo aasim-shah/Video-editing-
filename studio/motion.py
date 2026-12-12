@@ -51,24 +51,29 @@ def hex_rgb(h: str) -> np.ndarray:
 
 
 def keyed(keys: list[dict], t: float) -> dict:
-    """Interpolate keyframes at time t (seconds, scene-relative)."""
+    """Interpolate keyframes at time t (seconds, scene-relative).
+
+    Like After Effects: a property left out of a keyframe keeps its value from the keyframe before (its default
+    before the first), so {"t": 1, "scale": 1.1}, {"t": 1.4, "scale": 1.7, "zoomblur": 0.3} ramps zoomblur 0 -> 0.3.
+    """
     out = dict(DEFAULTS)
     if not keys:
         return out
     keys = sorted(keys, key=lambda k: k["t"])
     props = {p for k in keys for p in k if p not in ("t", "ease")}
-    for p in props:
-        ks = [k for k in keys if p in k]
-        if t <= ks[0]["t"]:
-            out[p] = ks[0][p]
-            continue
-        out[p] = ks[-1][p]
-        for a, b in zip(ks, ks[1:]):
-            if a["t"] <= t <= b["t"]:
-                u = (t - a["t"]) / max(b["t"] - a["t"], 1e-6)
-                e = EASE[b.get("ease", "inout")](u)
-                out[p] = a[p] + (b[p] - a[p]) * e
-                break
+    full, cur = [], {p: DEFAULTS.get(p, 0.0) for p in props}
+    for k in keys:
+        cur = {**cur, **{p: k[p] for p in props if p in k}}
+        full.append((k["t"], k.get("ease", "inout"), dict(cur)))
+    if t <= full[0][0]:
+        out.update(full[0][2])
+        return out
+    out.update(full[-1][2])
+    for (ta, _, va), (tb, eb, vb) in zip(full, full[1:]):
+        if ta <= t <= tb:
+            e = EASE[eb]((t - ta) / max(tb - ta, 1e-6))
+            out.update({p: va[p] + (vb[p] - va[p]) * e for p in props})
+            break
     return out
 
 
@@ -114,22 +119,68 @@ def background(spec: dict, W: int, H: int, t: float) -> np.ndarray:
 
 # ---------------------------------------------------------------- phone
 
-class Phone:
-    """An iPhone-like device: rounded black body, thin rim, dynamic island, glass sheen."""
+VIDEO_EXT = {".mp4", ".mov", ".m4v", ".mkv", ".webm"}
 
-    def __init__(self, width_px: int, screens: list, colour: str = "#16171B"):
+
+class Screen:
+    """What a phone shows from time `at`: a still, a long capture that scrolls, or a screen recording."""
+
+    def __init__(self, spec, sw: int, sh: int, fps: float):
+        if isinstance(spec, (list, tuple)):
+            spec = {"file": spec[0], "at": spec[1]}
+        self.at = float(spec.get("at", 0))
+        self.scroll = spec.get("scroll", [])          # [[t, fraction 0..1 of the overflow], ...]
+        self.video_in = float(spec.get("in", 0))
+        path = Path(spec["file"])
+        self.frames = None
+        if path.suffix.lower() in VIDEO_EXT:
+            info = probe(path)
+            vf = to_sdr_filters(info) + [f"fps={fps}", f"scale={sw}:{sh}:force_original_aspect_ratio=increase",
+                                           f"crop={sw}:{sh}", "format=rgba"]
+            raw = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-ss", str(self.video_in), "-i", str(path),
+                                  "-vf", ",".join(vf), "-f", "rawvideo", "-"], capture_output=True).stdout
+            self.frames = np.frombuffer(raw, np.uint8).reshape(-1, sh, sw, 4)
+            self.fps = fps
+        else:
+            im = Image.open(path).convert("RGBA")
+            h = max(sh, int(round(sw * im.height / im.width)))
+            self.img = np.asarray(im.resize((sw, h), Image.LANCZOS), np.float32) / 255
+        self.sw, self.sh = sw, sh
+
+    def at_time(self, t: float):
+        """(cache key, RGBA float array) at scene time t."""
+        if self.frames is not None:
+            i = int(np.clip((t - self.at) * self.fps, 0, len(self.frames) - 1)) if len(self.frames) else 0
+            return ("v", i), self.frames[i].astype(np.float32) / 255
+        over = self.img.shape[0] - self.sh
+        frac = keyed([{"t": k[0], "x": k[1], "ease": "inout"} for k in self.scroll], t - self.at)["x"] \
+            if self.scroll else 0.0
+        off = int(round(np.clip(frac, 0, 1) * over))
+        return ("i", off), self.img[off:off + self.sh]
+
+
+class Phone:
+    """An iPhone-like device: rounded black body, thin rim, dynamic island, glass sheen, tap ripples."""
+
+    def __init__(self, width_px: int, screens: list, colour: str = "#16171B", fps: float = 30,
+                 aspect: float | None = None, taps: list | None = None):
         self.sw = int(width_px)
-        first = Image.open(screens[0][0])
-        self.sh = int(self.sw * first.height / first.width)
+        if aspect is None:
+            first = screens[0][0] if isinstance(screens[0], (list, tuple)) else screens[0]["file"]
+            if Path(first).suffix.lower() in VIDEO_EXT:
+                i = probe(first)
+                w, h = i.display_size if hasattr(i, "display_size") else (i.width, i.height)
+            else:
+                w, h = Image.open(first).size
+            aspect = h / w if h / w <= 2.4 else 2.165     # taller than a phone: it scrolls
+        self.sh = int(self.sw * aspect)
         self.bez = max(6, int(self.sw * 0.035))
         self.bw, self.bh = self.sw + 2 * self.bez, self.sh + 2 * self.bez
-        self.screens = [(self._screen(p), float(at)) for p, at in screens]
+        self.screens = [Screen(sp, self.sw, self.sh, fps) for sp in screens]
+        self.taps = taps or []                         # [[t, x, y], ...] in screen fractions
         self.body = self._body(colour)
         self._cache: dict = {}
-
-    def _screen(self, path) -> np.ndarray:
-        im = Image.open(path).convert("RGBA").resize((self.sw, self.sh), Image.LANCZOS)
-        return np.asarray(im, np.float32) / 255
+        self._build_overlays()
 
     def _body(self, colour: str) -> np.ndarray:
         k = 3
@@ -142,42 +193,56 @@ class Phone:
                             outline=(120, 122, 130, 255), width=max(2, k * 2))   # titanium rim
         return np.asarray(img.resize((self.bw, self.bh), Image.LANCZOS), np.float32) / 255
 
+    def _build_overlays(self) -> None:
+        k = 3
+        m = Image.new("L", (self.sw * k, self.sh * k), 0)
+        ImageDraw.Draw(m).rounded_rectangle([0, 0, self.sw * k - 1, self.sh * k - 1],
+                                            radius=int(self.sw * 0.12 * k), fill=255)
+        self._mask = np.asarray(m.resize((self.sw, self.sh), Image.LANCZOS), np.float32)[..., None] / 255
+        isl = Image.new("RGBA", (self.sw, self.sh), (0, 0, 0, 0))
+        iw, ih = int(self.sw * 0.3), int(self.sw * 0.085)
+        ImageDraw.Draw(isl).rounded_rectangle([(self.sw - iw) // 2, int(self.sw * 0.03), (self.sw + iw) // 2,
+                                               int(self.sw * 0.03) + ih], radius=ih // 2, fill=(5, 5, 7, 255))
+        self._island = np.asarray(isl, np.float32) / 255
+        yy, xx = np.mgrid[0:self.sh, 0:self.sw].astype(np.float32)
+        diag = (xx / self.sw + yy / self.sh * 0.6)
+        self._sheen = (np.clip(1 - np.abs(diag - 0.55) / 0.25, 0, 1) ** 2 * 0.07)[..., None]
+
+    def _tap_state(self, t: float):
+        return tuple((i, round(min((t - tt) / 0.5, 1), 2)) for i, (tt, _, _) in enumerate(self.taps)
+                     if 0 <= t - tt < 0.5)
+
     def texture(self, t: float, swap: float = 0.32) -> np.ndarray:
         """RGBA texture of the whole device at time t (screen slides to the next one on its time)."""
-        idx = max(i for i, (_, at) in enumerate(self.screens) if at <= t or i == 0)
-        p = 1.0
-        if idx > 0:
-            p = min(1.0, (t - self.screens[idx][1]) / swap)
-        key = (idx, round(p, 3))
+        idx = max(i for i, sc in enumerate(self.screens) if sc.at <= t or i == 0)
+        p = 1.0 if idx == 0 else min(1.0, (t - self.screens[idx].at) / swap)
+        ck, cur = self.screens[idx].at_time(t)
+        pk, prev = (None, None)
+        if p < 1.0:
+            pk, prev = self.screens[idx - 1].at_time(t)
+        taps = self._tap_state(t)
+        key = (idx, round(p, 3), ck, pk, taps)
         if key in self._cache:
             return self._cache[key]
-        scr = self.screens[idx][0]
+        scr = cur
         if p < 1.0:
-            e = EASE["expo"](p)
-            prev = self.screens[idx - 1][0]
-            off = int(e * self.sw)
+            off = int(EASE["expo"](p) * self.sw)
             scr = np.zeros_like(prev)
             scr[:, : self.sw - off] = prev[:, off:]
-            scr[:, self.sw - off:] = self.screens[idx][0][:, : off]
+            scr[:, self.sw - off:] = cur[:, : off]
+        scr = scr.copy()
+        for i, u in taps:                         # finger tap: a press dot and an expanding ring
+            _, tx, ty = self.taps[i]
+            c = (int(tx * self.sw), int(ty * self.sh))
+            ov = np.zeros((self.sh, self.sw), np.float32)
+            r = int(self.sw * (0.035 + 0.09 * EASE["out"](u)))
+            cv2.circle(ov, c, r, 1.0, max(2, int(self.sw * 0.012)), lineType=cv2.LINE_AA)
+            dot = np.zeros_like(ov)
+            cv2.circle(dot, c, int(self.sw * 0.045 * (1 - 0.25 * min(u * 3, 1))), 1.0, -1, lineType=cv2.LINE_AA)
+            a = (ov * 0.75 + dot * 0.35) * (1 - u)
+            scr[..., :3] = scr[..., :3] * (1 - a[..., None]) + np.float32([1, 1, 1]) * a[..., None] * 0.97
         tex = self.body.copy()
         b = self.bez
-        # round the screen corners
-        if not hasattr(self, "_mask"):
-            k = 3
-            m = Image.new("L", (self.sw * k, self.sh * k), 0)
-            ImageDraw.Draw(m).rounded_rectangle([0, 0, self.sw * k - 1, self.sh * k - 1],
-                                                radius=int(self.sw * 0.12 * k), fill=255)
-            self._mask = np.asarray(m.resize((self.sw, self.sh), Image.LANCZOS), np.float32)[..., None] / 255
-            # dynamic island + glass sheen, drawn once
-            isl = Image.new("RGBA", (self.sw, self.sh), (0, 0, 0, 0))
-            di = ImageDraw.Draw(isl)
-            iw, ih = int(self.sw * 0.3), int(self.sw * 0.085)
-            di.rounded_rectangle([(self.sw - iw) // 2, int(self.sw * 0.03), (self.sw + iw) // 2,
-                                  int(self.sw * 0.03) + ih], radius=ih // 2, fill=(5, 5, 7, 255))
-            self._island = np.asarray(isl, np.float32) / 255
-            yy, xx = np.mgrid[0:self.sh, 0:self.sw].astype(np.float32)
-            diag = (xx / self.sw + yy / self.sh * 0.6)
-            self._sheen = (np.clip(1 - np.abs(diag - 0.55) / 0.25, 0, 1) ** 2 * 0.07)[..., None]
         a = scr[..., 3:4] * self._mask
         region = tex[b:b + self.sh, b:b + self.sw]
         region[..., :3] = region[..., :3] * (1 - a) + scr[..., :3] * a
@@ -185,10 +250,23 @@ class Phone:
         ia = self._island[..., 3:4]
         region[..., :3] = region[..., :3] * (1 - ia) + self._island[..., :3] * ia
         np.clip(tex, 0, 1, out=tex)
-        if len(self._cache) > 64:
+        if len(self._cache) > 48:
             self._cache.clear()
         self._cache[key] = tex
         return tex
+
+
+def shake(s: dict, hits: list, t: float) -> dict:
+    """Add a decaying camera shake to a layer state. hits: [[time, amount], ...] (amount ~0.5-2)."""
+    for t0, amp in hits:
+        u = t - t0
+        if 0 <= u < 0.6:
+            d = amp * math.exp(-u * 9)
+            s = dict(s)
+            s["x"] += 0.006 * d * math.sin(u * 83 + t0)
+            s["y"] += 0.006 * d * math.sin(u * 71 + 1.7 + t0)
+            s["roll"] += 0.8 * d * math.sin(u * 59 + 0.3)
+    return s
 
 
 def project(w: float, h: float, s: dict, W: int, H: int) -> np.ndarray:
@@ -310,7 +388,10 @@ def _text_layer(spec: dict, W: int, H: int):
             h, w = im.shape[:2]
             alpha = 1.0
             if anim == "rise":          # slides up from behind an invisible line, like a mask reveal
-                dy = int(round((1 - e) * h * 1.02 - ex * h * 1.02))
+                # boxed lines leave with a quick fade (a box sliding behind its mask reads as stray bars)
+                dy = int(round((1 - e) * h * 1.02 - (0 if box else ex * h * 1.02)))
+                if box:
+                    alpha = 1 - ex
                 src = im
                 top = y + dy
                 clip0, clip1 = y, y + h
@@ -350,6 +431,12 @@ class VideoLayer:
         self.W, self.H = W, H
         self.last = np.zeros((H, W, 3), np.float32)
         self.keys = spec.get("keys", [])
+        self.hits = spec.get("shake", [])
+        self.vignette = float(spec.get("vignette", 0))
+        if self.vignette:
+            yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+            r = np.sqrt(((xx - W / 2) / (W / 2)) ** 2 + ((yy - H * 0.42) / (H / 2)) ** 2)
+            self.vmask = (1 - self.vignette * np.clip((r - 0.35) / 0.9, 0, 1) ** 1.6)[..., None]
 
     def frame(self) -> np.ndarray:
         raw = self.p.stdout.read(self.W * self.H * 3)
@@ -359,7 +446,7 @@ class VideoLayer:
 
     def draw(self, canvas: np.ndarray, t: float) -> None:
         img = self.frame()
-        s = keyed(self.keys, t)
+        s = shake(keyed(self.keys, t), self.hits, t)
         H, W = self.H, self.W
         def scaled(sc):
             M = cv2.getRotationMatrix2D((W * s["x"], H * s["y"]), s["roll"], sc)
@@ -373,11 +460,35 @@ class VideoLayer:
             out = scaled(s["scale"]) if (s["scale"] != 1 or s["roll"]) else img
         if s["blur"] > 0.1:
             out = cv2.GaussianBlur(out, (0, 0), s["blur"])
+        if self.vignette:
+            out = out * self.vmask
         a = s["opacity"]
         canvas[:] = canvas * (1 - a) + out * a
 
     def close(self):
         self.p.kill()
+
+
+def _flash(canvas: np.ndarray, L: dict, t: float) -> None:
+    """White flash or a warm light leak sweeping across, peaking at each time in `at`."""
+    H, W = canvas.shape[:2]
+    dur = L.get("dur", 0.3)
+    col = hex_rgb(L.get("color", "#FFFFFF" if L.get("style", "flash") == "flash" else "#FF8A3D"))
+    for t0 in L.get("at", []):
+        u = (t - t0) / dur
+        if not -0.5 <= u <= 1:
+            continue
+        amt = (1 + u * 2) if u < 0 else (1 - u) ** 2          # quick rise, smooth fall
+        amt *= L.get("strength", 0.85)
+        if L.get("style", "flash") == "flash":
+            canvas[:] = canvas * (1 - amt) + col * amt
+        else:                                                   # leak: a soft glow travelling corner to corner
+            yy, xx = np.mgrid[0:H:4, 0:W:4].astype(np.float32)
+            p = np.clip(u + 0.5, 0, 1.5)
+            cx, cy = W * (-0.2 + 1.2 * p), H * (0.1 + 0.6 * p)
+            g = np.exp(-(((xx - cx) / (0.6 * W)) ** 2 + ((yy - cy) / (0.45 * H)) ** 2))
+            g = cv2.resize(g, (W, H))[..., None] * amt
+            canvas[:] = 1 - (1 - canvas) * (1 - col * g)        # screen blend
 
 
 # ---------------------------------------------------------------- scene
@@ -396,10 +507,17 @@ def render_scene(scene_path: Path, out: Path, log=print) -> Path:
         if kind == "video":
             layers.append(("video", VideoLayer(L, W, H, fps, dur, base), L))
         elif kind == "phone":
-            screens = [[str(base / p), at] for p, at in L["screens"]]
-            layers.append(("phone", Phone(int(L.get("width", 0.5) * W), screens, L.get("colour", "#16171B")), L))
+            screens = []
+            for sp in L["screens"]:
+                sp = {"file": sp[0], "at": sp[1]} if isinstance(sp, (list, tuple)) else dict(sp)
+                sp["file"] = str(base / sp["file"])
+                screens.append(sp)
+            layers.append(("phone", Phone(int(L.get("width", 0.5) * W), screens, L.get("colour", "#16171B"), fps,
+                                          L.get("aspect"), L.get("taps")), L))
         elif kind == "text":
             layers.append(("text", _text_layer(L, W, H), L))
+        elif kind == "flash":
+            layers.append(("flash", None, L))
         elif kind == "image":
             im = Image.open(base / L["file"]).convert("RGBA")
             w = int(L.get("width", 0.3) * W)
@@ -429,9 +547,13 @@ def render_scene(scene_path: Path, out: Path, log=print) -> Path:
                 obj.draw(canvas, lt)
             elif kind == "text":
                 obj(canvas, lt)
+            elif kind == "flash":
+                _flash(canvas, L, lt)
             elif kind in ("phone", "image"):
                 keys = L.get("keys", [])
-                s0, s1 = keyed(keys, lt), keyed(keys, lt + 0.5 / fps)
+                hits = L.get("shake", [])
+                state = lambda tt: shake(keyed(keys, tt), hits, tt)
+                s0, s1 = state(lt), state(lt + 0.5 / fps)
                 moving = any(abs(s0[k] - s1[k]) > tol for k, tol in
                              (("x", 0.002), ("y", 0.002), ("yaw", 0.4), ("pitch", 0.4), ("roll", 0.4), ("scale", 0.004)))
                 subs = 1
@@ -446,7 +568,7 @@ def render_scene(scene_path: Path, out: Path, log=print) -> Path:
                         tmp = canvas.copy()
                         tj = lt + (j / subs) * 0.5 / fps
                         tex = obj.texture(tj) if kind == "phone" else obj
-                        draw_plane(tmp, tex, keyed(keys, tj), L.get("shadow", 0.28 if kind == "phone" else 0.18))
+                        draw_plane(tmp, tex, state(tj), L.get("shadow", 0.28 if kind == "phone" else 0.18))
                         acc += tmp
                     canvas = acc / subs
                 else:
@@ -463,5 +585,11 @@ def render_scene(scene_path: Path, out: Path, log=print) -> Path:
     for kind, obj, _ in layers:
         if kind == "video":
             obj.close()
+    # Sidecar for `studio review`: what text this scene puts on screen, and when.
+    meta = {"scene": str(scene_path), "dur": dur, "phones": sum(1 for L in spec["layers"] if L["type"] == "phone"),
+            "text": [{"at": max(0.0, L.get("from", 0) + L.get("at", 0)), "lines": L["lines"],
+                      "font_px_frac": round(L.get("size", 0.07) * 0.56, 4), "weight": L.get("weight", 800),
+                      "box": bool(L.get("box"))} for L in spec["layers"] if L["type"] == "text"]}
+    Path(str(out) + ".scene.json").write_text(json.dumps(meta, indent=1))
     log(f"scene {scene_path.name}: {n} frames -> {out}")
     return out

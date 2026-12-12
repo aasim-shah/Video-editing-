@@ -1,0 +1,15 @@
+{
+ "_about": "Brief for `studio promo` (see the app-promo skill). Paths are relative to this file. selfie/outro/extra_screens are optional.",
+ "name": "AppName", "icon": "raw/icon.png", "tagline": "The one-line promise.", "tagline_accent": ["promise."],
+ "brand": {"primary": "#FF4C00", "bg": "#F4F5FC", "glows": ["#FF6A32", "#60B3D0", "#FFC2A7"], "ink": "#14151A"},
+ "hook": {"lines": ["The problem", "as a question?"], "accent": ["question?"]},
+ "selfie": {"file": "raw/me.mov", "speed": 1.0, "hook_in": 0.0, "outro_in": 4.0, "grade": "film"},
+ "features": [
+  {"screen": "raw/screens/01.png", "lines": ["Benefit one.", "In two lines."], "accent": ["two"], "taps": [[0.5, 0.4]]},
+  {"screen": "raw/screens/02.png", "lines": ["Benefit two.", "Short and clear."], "accent": ["clear."], "scroll": true},
+  {"screen": "raw/screen-recording.mp4", "lines": ["Benefit three.", "Show, don't tell."], "accent": ["show,"]}
+ ],
+ "extra_screens": ["raw/screens/04.png", "raw/screens/05.png"],
+ "outro": {"lines": ["so I'm", "building it."], "accent": ["building"]},
+ "music": {"mood": "lofi", "bpm": 96}
+}

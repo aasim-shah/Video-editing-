@@ -27,8 +27,15 @@ guides and build-in-public founders; applied and checked on a real CloudWink ree
 | 4b | Logo end card: icon pops, wordmark rises, tagline | name + promise |
 
 ## Tools
+- `studio promo brief.promo.json` builds this whole structure from a brief (template:
+  `templates/promo.brief.json`) and runs the director's review. Fine-tune `scenes/*.json`, then `--skip-build`.
+- `studio review out/final.mp4 --plan plan.json`: the pro rubric. 85+ and no blockers, or it isn't finished.
 - `studio motion scene.json out.mp4` renders a scene: `video` (with zoom/zoom-blur keys), `phone`
   (3D device, screen swaps, adaptive motion blur, shadow), `text` (rise / pop / fade, accent words, pills),
-  `image` (logos, stickers), `bg` glow in brand colours. Templates: `templates/scene.*.json`.
+  `image` (logos, stickers), `flash` (white flash or warm light leak), `bg` glow in brand colours.
+  Phones: screens can be stills, long captures that scroll (`"scroll": [[t, 0], [t2, 1]]`) or screen recordings;
+  `taps` draw finger-tap ripples in screen coordinates (they follow the phone in 3D); `shake` adds a decaying
+  camera shake on impacts (`[[t, amount]]`, also on `video`); `video` layers take `vignette` (0-1).
+  Keyframes carry values forward like After Effects. Templates: `templates/scene.*.json`.
 - Crop phone screens out of App Store screenshots (no frame, rounded corners) before using them.
 - Assemble the scenes with a normal plan (hard cuts: the motion is inside the scenes), add music and SFX.
