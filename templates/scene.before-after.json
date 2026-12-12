@@ -1,0 +1,10 @@
+{"_about": "Same take, two versions: raw footage on the left, the edit on the right, labelled. Point the files at the raw clip and the final render; set dur to the clip length.",
+ "size": [1080, 1920], "fps": 30, "dur": 6.0,
+ "bg": {"type": "solid", "color": "#0E0F12"},
+ "layers": [
+  {"type": "video", "file": "../raw/clip.mov", "in": 0, "box": [0.03, 0.27, 0.455, 0.4547], "radius": 0.03},
+  {"type": "video", "file": "../out/final.mp4", "in": 0, "box": [0.515, 0.27, 0.455, 0.4547], "radius": 0.03},
+  {"type": "text", "lines": ["What I filmed"], "at": 0.1, "x": 0.2575, "y": 0.245, "size": 0.045, "color": "#9A9DA8", "weight": 700},
+  {"type": "text", "lines": ["What Claude made"], "accent": ["Claude"], "at": 0.25, "x": 0.7425, "y": 0.245, "size": 0.045, "color": "#FFFFFF", "weight": 700},
+  {"type": "text", "lines": ["Same take.", "Two versions."], "accent": ["Two"], "at": 0.0, "y": 0.15, "size": 0.075, "color": "#FFFFFF"}
+ ]}

@@ -80,7 +80,8 @@ It is licensed for **personal, non-commercial use only** and is not part of this
 
 ## Licences
 Engine code: MIT (see `LICENSE`). Fonts in `assets/fonts/` (incl. Manrope) are under the SIL Open Font License or Apache 2.0
-(licence files alongside). `models/face_detection_yunet_2023mar.onnx` is from OpenCV Zoo (MIT,
+(licence files alongside). `models/selfie_segmenter.tflite` is Google's MediaPipe selfie segmenter (Apache-2.0).
+`models/face_detection_yunet_2023mar.onnx` is from OpenCV Zoo (MIT,
 `models/LICENSE-yunet.txt`). `tests/fixtures/astronaut.jpg` is a public-domain NASA photo (via scikit-image).
 Sound effects (`studio/sfx.py`) and music beds (`studio/music.py`) are synthesised from scratch, so no sample
 or track licences apply.

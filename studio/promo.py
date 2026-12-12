@@ -18,6 +18,8 @@ Brief (paths relative to the brief):
   "brand": {"primary": "#FF4C00", "bg": "#F4F5FC", "glows": ["#FF6A32", "#60B3D0", "#FFC2A7"], "ink": "#14151A"},
   "hook": {"lines": ["Where do all", "my photos", "actually live?"], "accent": ["live?"]},
   "selfie": {"file": "raw/me.mov", "speed": 0.5, "hook_in": 0.0, "outro_in": 3.75, "grade": "film"},
+  "style": "studio",   # optional: cut the person out onto a white studio backdrop, giant word behind them
+                       # (hook.behind / outro.behind set the words; default: last hook word / app name)
   "features": [
     {"screen": "raw/screens/01.png", "lines": ["Every photo.", "One private place."], "accent": ["private"]},
     {"screen": "raw/screens/02.png", "lines": ["Albums for", "every story."], "accent": ["story."], "taps": [[0.5, 0.4]]},
@@ -93,7 +95,31 @@ def build(brief_path: Path) -> dict:
     hook = b["hook"]
     hook_text = {"type": "text", "lines": hook["lines"], "accent": hook.get("accent", []), "at": -0.3, "stagger": 0.09,
                  "out": bar - 0.4}
-    if selfie:
+    studio = b.get("style") == "studio"
+
+    def behind(word: str, y: float, at: float = 0.0) -> dict:
+        """A giant word that sits behind the cut-out person, sized to span ~88% of the width."""
+        size = min(0.2, 0.88 * 1080 / (max(len(word), 1) * 0.68) / (0.56 * 1920))
+        return {"type": "text", "lines": [word], "at": at, "stagger": 0, "y": y, "size": round(size, 4),
+                "color": primary, "weight": 800}
+
+    def cutout(t_in: float, dur: float, land: bool) -> dict:
+        # medium shot: smaller than the frame and low, so the word behind shows above and around the head
+        # x/y name the source point placed at the frame centre: y 0.39 at 0.9x puts the head top near 18% of the
+        # frame and runs the body off the bottom, leaving clear backdrop above for the word.
+        keys = ([{"t": 0, "scale": 1.05, "y": 0.39}, {"t": 0.35, "scale": 0.9, "y": 0.39, "ease": "expo"}] if land else
+                [{"t": 0, "scale": 0.9, "y": 0.39}])
+        keys.append({"t": dur, "scale": 0.93, "y": 0.39, "ease": "linear"})
+        return {"type": "video", "file": "../out/selfie_base.mp4", "in": t_in, "matte": True, "shadow": 0.28,
+                "keys": keys}
+
+    if selfie and studio:
+        scenes["a_hook"] = {"size": [1080, 1920], "fps": 30, "dur": bar, "bg": {"type": "studio"}, "layers": [
+            behind(hook.get("behind", hook["lines"][-1].upper().strip("?.!")), 0.135),
+            cutout(hook_in, bar, False),
+            dict(hook_text, y=0.83, size=0.07, color=ink, accent_color=primary),
+            {"type": "flash", "at": [bar - 0.06], "dur": 0.22, "strength": 0.9}]}
+    elif selfie:
         scenes["a_hook"] = {"size": [1080, 1920], "fps": 30, "dur": bar, "grain": 0, "layers": [
             {"type": "video", "file": "../out/selfie_base.mp4", "in": hook_in, "vignette": 0.55,
              "keys": [{"t": 0, "scale": 1.0}, {"t": bar - 0.35, "scale": 1.1, "ease": "inout"},
@@ -149,7 +175,12 @@ def build(brief_path: Path) -> dict:
     if outro:
         layers = [{"type": "text", "lines": outro["lines"], "accent": outro.get("accent", []), "at": 0.12,
                    "stagger": 0.1, "size": 0.085, "accent_color": primary}]
-        if selfie:
+        if selfie and studio:
+            scenes["d_outro"] = {"size": [1080, 1920], "fps": 30, "dur": half, "bg": {"type": "studio"}, "layers": [
+                behind(outro.get("behind", b["name"].upper()), 0.135),
+                cutout(outro_in, half, True),
+                dict(layers[0], y=0.83, size=0.075, color=ink)]}
+        elif selfie:
             scenes["d_outro"] = {"size": [1080, 1920], "fps": 30, "dur": half, "grain": 0, "layers": [
                 {"type": "video", "file": "../out/selfie_base.mp4", "in": outro_in,
                  "keys": [{"t": 0, "scale": 1.45, "zoomblur": 0.3}, {"t": 0.3, "scale": 1.0, "zoomblur": 0, "ease": "expo"}]},

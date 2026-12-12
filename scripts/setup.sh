@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # One-time setup. Usage: bash scripts/setup.sh [--full]
-#   --full also installs captions/transcription (faster-whisper) and offline voiceover (Piper).
+#   --full also installs captions/transcription (faster-whisper), offline voiceover (Piper) and person
+#   cut-outs (MediaPipe).
 set -e
 cd "$(dirname "$0")/.."
 
@@ -28,6 +29,11 @@ done
 .venv/bin/python -m pip install -q --upgrade pip
 if [ "$1" = "--full" ]; then
   .venv/bin/python -m pip install -q -r requirements-full.txt pytest
+  # MediaPipe (person cut-outs) needs the EGL graphics library, missing on bare Linux servers.
+  if [ "$(uname)" = "Linux" ] && ! ldconfig -p 2>/dev/null | grep -q libEGL.so.1; then
+    (apt-get install -y -q libegl1 || sudo apt-get install -y -q libegl1) >/dev/null 2>&1 || \
+      echo "Note: install libegl1 for person cut-outs (studio style)."
+  fi
 else
   .venv/bin/python -m pip install -q -r requirements.txt pytest
 fi

@@ -1,3 +1,4 @@
 -r requirements.txt
 faster-whisper>=1.0   # captions, transcripts, auto-cut (MIT)
 piper-tts>=1.2        # offline voiceover (MIT)
+mediapipe>=0.10.20   # person cut-outs for the studio style (Apache-2.0)

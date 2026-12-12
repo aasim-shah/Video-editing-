@@ -102,6 +102,14 @@ def background(spec: dict, W: int, H: int, t: float) -> np.ndarray:
     kind = spec.get("type", "glow")
     if kind == "solid":
         return np.broadcast_to(hex_rgb(spec.get("color", "#000000")), (H, W, 3)).copy()
+    if kind == "studio":     # seamless white cyclorama: bright centre, soft falloff, a hint of floor
+        top, floor = hex_rgb(spec.get("color", "#F7F7F5")), hex_rgb(spec.get("floor", "#E6E6E3"))
+        yy, xx = np.mgrid[0:H:4, 0:W:4].astype(np.float32)
+        v = np.clip((yy / H - 0.55) / 0.45, 0, 1)[..., None]
+        r = np.sqrt(((xx - W / 2) / W) ** 2 + ((yy - H * 0.4) / H) ** 2)[..., None]
+        small = top * (1 - v) + floor * v
+        small = small * (1 - 0.16 * np.clip(r - 0.25, 0, 1))
+        return cv2.resize(small, (W, H), interpolation=cv2.INTER_CUBIC)
     base = hex_rgb(spec.get("base", "#F4F5FC"))
     img = np.broadcast_to(base, (H, W, 3)).copy()
     yy, xx = np.mgrid[0:H:4, 0:W:4].astype(np.float32)
@@ -419,50 +427,129 @@ def _text_layer(spec: dict, W: int, H: int):
 
 # ---------------------------------------------------------------- video
 
+_SEGMENTER = None
+
+
+def person_mask(rgb: np.ndarray) -> np.ndarray:
+    """Soft person matte (H, W) in 0..1 from Google's MediaPipe selfie segmenter (Apache-2.0)."""
+    global _SEGMENTER
+    if _SEGMENTER is None:
+        try:
+            import mediapipe as mp
+            from mediapipe.tasks.python import BaseOptions, vision
+        except ImportError as e:
+            raise StudioError("Person cut-outs need MediaPipe: bash scripts/setup.sh --full") from e
+        model = FONTS_DIR.parent.parent / "models" / "selfie_segmenter.tflite"
+        if not model.exists():
+            raise StudioError(f"Missing {model}: run bash scripts/setup.sh --full")
+        _SEGMENTER = (mp, vision.ImageSegmenter.create_from_options(vision.ImageSegmenterOptions(
+            base_options=BaseOptions(model_asset_path=str(model)), output_confidence_masks=True,
+            output_category_mask=False)))
+    mp, seg = _SEGMENTER
+    img = (np.clip(rgb, 0, 1) * 255).astype(np.uint8)
+    res = seg.segment(mp.Image(image_format=mp.ImageFormat.SRGB, data=np.ascontiguousarray(img)))
+    return res.confidence_masks[0].numpy_view()[..., 0].astype(np.float32)
+
+
 class VideoLayer:
+    """Footage in a scene: full frame, inside a box (split screens, picture-in-picture), or cut out
+    (`matte`: the person only, over whatever is drawn below, so text can sit behind them)."""
+
     def __init__(self, spec: dict, W: int, H: int, fps: float, dur: float, base: Path):
         path = (base / spec["file"]).resolve()
         info = probe(path)
-        vf = to_sdr_filters(info) + [f"fps={fps}", f"scale={W}:{H}:force_original_aspect_ratio=increase",
-                                       f"crop={W}:{H}", "format=rgb24"]
+        self.box = spec.get("box")                       # [x, y, w, h] fractions of the frame
+        if self.box:
+            self.bx, self.by = int(self.box[0] * W), int(self.box[1] * H)
+            vw, vh = int(self.box[2] * W), int(self.box[3] * H)
+        else:
+            vw, vh = W, H
+        vf = to_sdr_filters(info) + [f"fps={fps}", f"scale={vw}:{vh}:force_original_aspect_ratio=increase",
+                                       f"crop={vw}:{vh}", "format=rgb24"]
         cmd = ["ffmpeg", "-nostdin", "-v", "error", "-ss", str(spec.get("in", 0)), "-i", str(path),
                "-t", str(dur + 1), "-vf", ",".join(vf), "-f", "rawvideo", "-"]
         self.p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stdin=subprocess.DEVNULL)
-        self.W, self.H = W, H
-        self.last = np.zeros((H, W, 3), np.float32)
+        self.W, self.H = vw, vh
+        self.last = np.zeros((vh, vw, 3), np.float32)
         self.keys = spec.get("keys", [])
         self.hits = spec.get("shake", [])
         self.vignette = float(spec.get("vignette", 0))
+        self.matte = bool(spec.get("matte"))
+        self.shadow = float(spec.get("shadow", 0.3))
+        self.outline = spec.get("outline")               # e.g. ["#FFFFFF", 0.012]: sticker-style stroke
+        self.radius = float(spec.get("radius", 0.04))
+        self._mask = None
+        # Where the person runs off the source frame (shoulders, chest) the cut would show a straight edge once
+        # scaled down: fade the matte out towards the frame's sides and bottom.
+        fade = float(spec.get("edge_fade", 0.07))
+        yy, xx = np.mgrid[0:vh, 0:vw].astype(np.float32)
+        side = np.clip(np.minimum(xx, vw - 1 - xx) / max(fade * vw, 1), 0, 1)
+        bottom = np.clip((vh - 1 - yy) / max(fade * 1.6 * vh, 1), 0, 1)
+        self.edge = (side * bottom) ** 1.5 if fade > 0 else np.ones((vh, vw), np.float32)
         if self.vignette:
-            yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
-            r = np.sqrt(((xx - W / 2) / (W / 2)) ** 2 + ((yy - H * 0.42) / (H / 2)) ** 2)
+            yy, xx = np.mgrid[0:vh, 0:vw].astype(np.float32)
+            r = np.sqrt(((xx - vw / 2) / (vw / 2)) ** 2 + ((yy - vh * 0.42) / (vh / 2)) ** 2)
             self.vmask = (1 - self.vignette * np.clip((r - 0.35) / 0.9, 0, 1) ** 1.6)[..., None]
+        if self.box:
+            k = 2
+            m = Image.new("L", (vw * k, vh * k), 0)
+            ImageDraw.Draw(m).rounded_rectangle([0, 0, vw * k - 1, vh * k - 1], radius=int(self.radius * W * k),
+                                                fill=255)
+            self.boxmask = np.asarray(m.resize((vw, vh), Image.LANCZOS), np.float32)[..., None] / 255
 
     def frame(self) -> np.ndarray:
         raw = self.p.stdout.read(self.W * self.H * 3)
         if len(raw) == self.W * self.H * 3:
             self.last = np.frombuffer(raw, np.uint8).reshape(self.H, self.W, 3).astype(np.float32) / 255
+            self._fresh = True
         return self.last
 
     def draw(self, canvas: np.ndarray, t: float) -> None:
         img = self.frame()
         s = shake(keyed(self.keys, t), self.hits, t)
         H, W = self.H, self.W
-        def scaled(sc):
+
+        def warp(src, sc, border=cv2.BORDER_REFLECT):
             M = cv2.getRotationMatrix2D((W * s["x"], H * s["y"]), s["roll"], sc)
             M[0, 2] += (0.5 - s["x"]) * W
             M[1, 2] += (0.5 - s["y"]) * H
-            return cv2.warpAffine(img, M, (W, H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
+            return cv2.warpAffine(src, M, (W, H), flags=cv2.INTER_LINEAR, borderMode=border)
+        identity = s["scale"] == 1 and not s["roll"] and s["x"] == 0.5 and s["y"] == 0.5
         if s["zoomblur"] > 0.001:      # radial zoom blur: average of progressively bigger copies
             n = 6
-            out = sum(scaled(s["scale"] * (1 + s["zoomblur"] * i / n)) for i in range(n)) / n
+            out = sum(warp(img, s["scale"] * (1 + s["zoomblur"] * i / n)) for i in range(n)) / n
         else:
-            out = scaled(s["scale"]) if (s["scale"] != 1 or s["roll"]) else img
+            out = img if identity else warp(img, s["scale"])
         if s["blur"] > 0.1:
             out = cv2.GaussianBlur(out, (0, 0), s["blur"])
         if self.vignette:
             out = out * self.vmask
         a = s["opacity"]
+        if self.matte:
+            m = person_mask(img)
+            self._mask = m if self._mask is None else 0.55 * m + 0.45 * self._mask   # calm edge flicker
+            m = np.clip((self._mask - 0.25) / 0.5, 0, 1)
+            m = cv2.GaussianBlur(m, (0, 0), 1.2) * self.edge
+            if not identity:
+                m = warp(m, s["scale"], cv2.BORDER_CONSTANT)
+            m3 = m[..., None] * a
+            if self.shadow:
+                sh = cv2.GaussianBlur(m, (0, 0), W * 0.02)
+                off = int(H * 0.012)
+                sha = np.zeros_like(sh)
+                sha[off:, off // 2:] = sh[:-off, : W - off // 2]
+                _over(canvas, np.zeros(3, np.float32), (sha * self.shadow * a)[..., None])
+            if self.outline:
+                col, wfrac = self.outline
+                k = max(1, int(wfrac * W))
+                ring = cv2.dilate(m, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * k + 1, 2 * k + 1)))
+                _over(canvas, hex_rgb(col), (cv2.GaussianBlur(ring, (0, 0), 1.0) * a)[..., None])
+            _over(canvas, out, m3)
+            return
+        if self.box:
+            roi = canvas[self.by:self.by + H, self.bx:self.bx + W]
+            _over(roi, out[: roi.shape[0], : roi.shape[1]], (self.boxmask * a)[: roi.shape[0], : roi.shape[1]])
+            return
         canvas[:] = canvas * (1 - a) + out * a
 
     def close(self):

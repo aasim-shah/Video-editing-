@@ -128,6 +128,11 @@ def cmd_promo(a):
     print(r["video"])
 
 
+def cmd_ref(a):
+    from .reference import analyse
+    print(json.dumps(analyse(Path(a.video)), indent=1))
+
+
 def cmd_grades(a):
     from .grades import GRADES
     for n, g in GRADES.items():
@@ -258,6 +263,8 @@ def main(argv=None):
     s.add_argument("brief"); s.add_argument("--skip-build", action="store_true",
                                             help="keep hand-edited scenes/plan, just re-render")
     s.set_defaults(fn=cmd_promo)
+    s = sub.add_parser("ref", help="break down a reference reel: pace, motion, sound density, palette, frame grid")
+    s.add_argument("video"); s.set_defaults(fn=cmd_ref)
     s = sub.add_parser("grades", help="list colour grades"); s.set_defaults(fn=cmd_grades)
     s = sub.add_parser("tts", help="offline voiceover (Piper)")
     s.add_argument("text", nargs="?"); s.add_argument("--text-file"); s.add_argument("--out", default="vo.wav")
