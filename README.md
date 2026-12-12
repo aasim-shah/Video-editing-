@@ -13,7 +13,7 @@ Built only on open-source tools with permissive licences: **ffmpeg**, **OpenCV**
 ## What it can do
 | | |
 |---|---|
-| **Cutting** | timeline of clips and photos, in/out points, speed (0.1-8x, pitch preserved), reverse, 29 transitions, **auto-cut** of pauses and um/uh |
+| **Cutting** | timeline of clips and photos, in/out points, speed (0.1-8x, pitch preserved), reverse, 30 transitions, **auto-cut** of pauses and um/uh |
 | **Framing & motion** | 9:16 / 4:5 / 1:1 / 16:9 from any footage; **face-tracked reframe** with a smooth "virtual camera operator"; blurred fill; punch-ins (hard or eased); Ken Burns, pans, drift, handheld shake |
 | **Titles** | 10 styles (hook, headline, lower third, label, kinetic, CTA, big number, quote, chapter...) x 11 animations (pop, punch, typewriter, word-by-word, slides...); keyword highlight; **automatically kept off faces and captions** |
 | **Captions** | transcribed locally with word timing; follow every cut and speed change; 6 styles (bold-pop, karaoke, boxed, neon, clean, minimal); filler words removed; `.srt` exported |
@@ -24,6 +24,7 @@ Built only on open-source tools with permissive licences: **ffmpeg**, **OpenCV**
 | **Voiceover** | offline TTS voices (Piper), or the ElevenLabs connector when available |
 | **Motion design** | `studio motion`: **3D phone mockups** (perspective, shadow, adaptive motion blur, screen swaps, scrolling captures, screen recordings, tap ripples), **kinetic type** (mask reveals, accent words, pills), logo end cards, light leaks, camera shake, zoom-blur punches |
 | **App promos** | `studio promo brief.json`: hook, three features in 3D phones, outro and end card, original music cut to the bars and full sound design, in one command |
+| **Multicam** | `studio multicam take.mp4`: one take into a cut between virtual camera angles (wide, medium, close-up, extreme close-up, thirds, dutch, push-in, mirror) on phrase ends or beats, with continuous sound; an **angle sheet**; or real / AI-generated angle files cut by timestamp |
 | **Music** | `studio music`: original lofi / dreamy / upbeat beds at any tempo with a filtered-intro drop; prints beat and bar times |
 | **Director's review** | `studio review`: scores a render against pro short-form standards (hook text at frame 0, bold short type, product in a device, motion every bar, cuts on beats, a sound on every cut, loudness, ending) and blocks delivery below 85 |
 

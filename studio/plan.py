@@ -117,6 +117,8 @@ class Segment:
     transition: Transition = field(default_factory=Transition)
     flip: bool = False
     reverse: bool = False
+    frame: list | None = None   # [x, y] where the face/focus sits in the output (0.5, 0.5 = centre; 0.33 = third)
+    roll: float = 0.0           # dutch angle in degrees (the frame is zoomed just enough to hide the corners)
     index: int = 0
 
     @property
@@ -371,6 +373,8 @@ def parse_plan(raw: dict, base_dir: Path) -> Plan:
             transition=tr,
             flip=bool(s.get("flip", False)),
             reverse=bool(s.get("reverse", False)),
+            frame=s.get("frame"),
+            roll=_num(s, "roll", 0.0, -20.0, 20.0, where),
             index=i,
         ))
     for i in range(1, len(segments)):

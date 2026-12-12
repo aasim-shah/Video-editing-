@@ -120,6 +120,9 @@ class Camera:
         elif m == "shake":
             z *= 1 + 0.035 * a
 
+        if seg.roll:                    # cover the frame after rotating: no black corners
+            r = math.radians(abs(seg.roll))
+            z *= math.cos(r) + max(W, H) / min(W, H) * math.sin(r)
         pz, pw, px, py = self.punch(t, i)
         z *= pz
         cx, cy = self.base_center(i)
@@ -140,15 +143,20 @@ class Camera:
             cx += room_x * 0.6 * math.sin(2 * math.pi * t / 7.0)
             cy += room_y * 0.6 * math.sin(2 * math.pi * t / 9.0 + 1.0)
 
-        angle = 0.0
+        if seg.frame:                   # place the subject off-centre (rule of thirds, headroom)
+            fx, fy = float(seg.frame[0]), float(seg.frame[1])
+            cx -= (fx - 0.5) * W / (s * self.sw)
+            cy -= (fy - 0.5) * H / (s * self.sh)
+
+        angle = float(seg.roll)
         ox = oy = 0.0
         if m == "shake" and self.n:
             sx, sy, sr = self.shake[min(i, self.n - 1)]
             ox, oy = sx * 7 * a * W / 1080, sy * 7 * a * W / 1080
-            angle = sr * 0.35 * a
+            angle += sr * 0.35 * a
 
         # Keep the frame filled when filling (cover/track): clamp the centre inside the source.
-        if seg.fit in ("cover", "track") and angle == 0.0:
+        if seg.fit in ("cover", "track") and (angle == 0.0 or seg.roll):
             cx = min(max(cx, 0.5 - room_x), 0.5 + room_x) if room_x > 0 else 0.5
             cy = min(max(cy, 0.5 - room_y), 0.5 + room_y) if room_y > 0 else 0.5
 
@@ -229,6 +237,9 @@ def render_segment(seg: Segment, plan: Plan, rs: RenderSettings, work: Path, log
     out = work / f"seg_{seg.index:03d}.mkv"
 
     max_zoom = seg.zoom * max([p.scale for p in seg.punches] + [1.0])
+    if seg.roll:
+        r = math.radians(abs(seg.roll))
+        max_zoom *= math.cos(r) + max(rs.width, rs.height) / min(rs.width, rs.height) * math.sin(r)
     max_zoom *= {"kenburns-in": 1.1, "kenburns-out": 1.1, "drift": 1.05, "shake": 1.04}.get(seg.motion, 1.0)
     if seg.motion.startswith("pan-"):
         max_zoom *= 1.12

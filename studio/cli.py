@@ -133,6 +133,27 @@ def cmd_ref(a):
     print(json.dumps(analyse(Path(a.video)), indent=1))
 
 
+def cmd_multicam(a):
+    from .multicam import SHOTS, angle_sheet, build_plan
+    if a.list:
+        for k, v in SHOTS.items():
+            print(f"{k:14} {v['about']}")
+        return
+    angles = a.angles.split(",") if a.angles else None
+    if a.sheet:
+        print(angle_sheet(a.video, a.sheet, at=a.at, angles=angles, fmt=a.format))
+        if not a.out:
+            return
+    extra = a.extra.split(",") if a.extra else None
+    offsets = [float(x) for x in a.offsets.split(",")] if a.offsets else None
+    plan = build_plan(a.video, a.out or "plan.json", start=a.start, end=a.end, cut=a.cut, angles=angles,
+                      extra=extra, offsets=offsets, fmt=a.format, grade=a.grade, captions=not a.no_captions,
+                      min_shot=a.min_shot, max_shot=a.max_shot)
+    for i, s in enumerate(plan["timeline"]):
+        print(f"  shot {i + 1:2}  {s['in']:7.2f}-{s['out']:7.2f}s  {s['_angle']}")
+    print(a.out or "plan.json")
+
+
 def cmd_grades(a):
     from .grades import GRADES
     for n, g in GRADES.items():
@@ -265,6 +286,24 @@ def main(argv=None):
     s.set_defaults(fn=cmd_promo)
     s = sub.add_parser("ref", help="break down a reference reel: pace, motion, sound density, palette, frame grid")
     s.add_argument("video"); s.set_defaults(fn=cmd_ref)
+    s = sub.add_parser("multicam", help="one take -> a cut between camera angles (virtual or real files)")
+    s.add_argument("video", nargs="?")
+    s.add_argument("--out", help="plan.json to write (default ./plan.json)")
+    s.add_argument("--cut", default="phrases", help="phrases | every:N | beats:FILE[:N]")
+    s.add_argument("--angles", help="comma list, e.g. medium,close,wide,extreme-close (see --list)")
+    s.add_argument("--extra", help="comma list of more angle files of the same moment")
+    s.add_argument("--offsets", help="seconds each extra file is ahead of the master (sync)")
+    s.add_argument("--start", type=float, default=0.0)
+    s.add_argument("--end", type=float)
+    s.add_argument("--format", default="reel")
+    s.add_argument("--grade", default="natural")
+    s.add_argument("--min-shot", type=float, default=1.2)
+    s.add_argument("--max-shot", type=float, default=3.5)
+    s.add_argument("--no-captions", action="store_true")
+    s.add_argument("--sheet", help="also write an angle sheet image (one frame through every angle)")
+    s.add_argument("--at", type=float, default=0.0, help="time of the frame used for the angle sheet")
+    s.add_argument("--list", action="store_true", help="list the angles")
+    s.set_defaults(fn=cmd_multicam)
     s = sub.add_parser("grades", help="list colour grades"); s.set_defaults(fn=cmd_grades)
     s = sub.add_parser("tts", help="offline voiceover (Piper)")
     s.add_argument("text", nargs="?"); s.add_argument("--text-file"); s.add_argument("--out", default="vo.wav")

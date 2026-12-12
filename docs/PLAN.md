@@ -33,6 +33,8 @@ Times in `titles`, `sfx`, `overlays`, `voiceover.start` and `music.start` are on
       "volume": 1.0, "mute": false,
       "audio_fade_in": 0, "audio_fade_out": 0,
       "flip": false, "reverse": false,
+      "frame": [0.36, 0.40],     // where the face / focus sits in the output: rule of thirds, headroom
+      "roll": 0,                 // dutch angle in degrees (-20..20), zoomed just enough to hide the corners
       "transition": {"type": "cut", "dur": 0.4}
                                  // transition INTO this segment. Shorthand: "transition": "fade"
     }
@@ -100,3 +102,11 @@ ding chime notification shutter glitch typing heartbeat. All are synthesised in 
 | `./studio.sh qc VIDEO` | delivery check: codec, size, loudness, peaks, black frames |
 | `./studio.sh cover VIDEO --at 2 --title "..."` | cover / thumbnail |
 | `./studio.sh doctor` | check the install |
+
+## Multicam
+
+`studio multicam take.mp4 --out projects/x/plan.json` writes a plan that cuts one take between camera
+angles (`--list` shows them), with the take's sound continuous underneath. Options: `--cut phrases |
+every:N | beats:FILE[:N]`, `--angles a,b,c`, `--extra cam2.mp4,cam3.mp4 --offsets 0,0.4` (real or
+generated angle files, cut by timestamp), `--sheet angles.jpg --at 2` (angle sheet), `--min-shot`,
+`--max-shot`, `--start`, `--end`, `--format`, `--grade`, `--no-captions`.

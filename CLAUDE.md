@@ -11,9 +11,9 @@ which platform). Otherwise make a professional call and say what you chose.
 ## Tools
 - Engine: `./studio.sh <command>` (Python + ffmpeg). Reference: `docs/PLAN.md`.
 - Craft knowledge, read before editing: `docs/craft/editing.md` (cutting & story), `docs/craft/sound.md`,
-  `docs/craft/look.md` (colour, type, captions, safe zones), `docs/craft/social.md` (formats, post copy), `docs/craft/motion.md` (app/product reels: 3D phone, kinetic
+  `docs/craft/look.md` (colour, type, captions, safe zones), `docs/craft/social.md` (formats, post copy), `docs/craft/glossary.md` (every editing term -> how to do it here), `docs/craft/motion.md` (app/product reels: 3D phone, kinetic
   type, end cards; the pro formula).
-- Skills: `.claude/skills/edit-video` (main workflow), `app-promo` (apps/products/projects: 3D phones, brief -> reel),
+- Skills: `.claude/skills/edit-video` (main workflow), `multicam` (one take -> many camera angles), `app-promo` (apps/products/projects: 3D phones, brief -> reel),
   `reference-styles` (copy a reel's style: `studio ref`, style cards in `docs/styles/`),
   `voiceover-video` (script -> voice -> edit),
   `social-pack` (cover, caption, hashtags), `signature-effects` (the optional 56-effect add-on).
@@ -67,7 +67,7 @@ effects without design. Every job goes through the passes in `edit-video` (or `a
 - `studio/plan.py` schema & validation · `segments.py` frame pipeline (decode -> camera matrix -> encode) ·
   `faces.py` YuNet tracking + virtual camera · `render.py` assembly, audio mix, loudness, final encode ·
   `titles.py` ASS titles/captions + face-aware placement · `review.py` director's review (pro rubric) ·
-  `promo.py` brief -> app promo reel (incl. studio cut-out style) · `reference.py` reference-reel breakdown · `transcribe.py` faster-whisper · `analyze.py`
+  `promo.py` brief -> app promo reel (incl. studio cut-out style) · `reference.py` reference-reel breakdown · `multicam.py` one take -> multi-angle cut · `transcribe.py` faster-whisper · `analyze.py`
   autocut/scenes/beats · `sfx.py` synthesised effects · `music.py` original music beds · `motion.py` 3D phone / kinetic type / logo scenes · `grades.py` · `qc.py` · `cover.py` · `tts.py`.
 - Tests: `.venv/bin/python -m pytest -q tests` (includes real renders). Keep them green.
 - Only permissively licensed dependencies (MIT/BSD/Apache/OFL). No GPL-only or non-commercial code.
