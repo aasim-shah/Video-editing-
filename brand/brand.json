@@ -1,0 +1,13 @@
+{
+  "name": "My Brand",
+  "handle": "@yourhandle",
+  "accent": "#FFD400",
+  "primary": "#111111",
+  "text_color": "#FFFFFF",
+  "headline_font": "Montserrat Black",
+  "caption_font": "Montserrat",
+  "default_grade": "natural",
+  "logo": null,
+  "tone": "Friendly, confident, no jargon. Short sentences.",
+  "cta": "Follow for more"
+}

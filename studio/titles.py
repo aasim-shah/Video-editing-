@@ -8,6 +8,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+import numpy as np
+
 from .plan import Captions, Plan, Title
 
 FILLERS = {"um", "uh", "uhm", "umm", "erm", "er", "ah", "hmm", "mm", "mhm"}
@@ -18,6 +20,11 @@ POSITIONS = {
     "top-left": (0.08, 0.16), "top-right": (0.92, 0.16), "bottom-left": (0.08, 0.80), "bottom-right": (0.92, 0.80),
     "left": (0.08, 0.5), "right": (0.92, 0.5),
 }
+
+
+def type_unit(W: int, H: int) -> float:
+    """Type scale: equals the frame height for 9:16, and stays proportionate for 4:5, 1:1 and 16:9."""
+    return (W * H) ** 0.5 * 4 / 3
 
 
 def ass_color(hex_color: str, alpha: int = 0) -> str:
@@ -59,11 +66,12 @@ class Style:
     uppercase: bool = False
 
     def line(self, H: int, W: int) -> str:
+        U = type_unit(W, H)
         return ",".join(str(x) for x in [
-            self.name, self.font, round(self.size * H), ass_color(self.color), ass_color(self.color),
+            self.name, self.font, round(self.size * U), ass_color(self.color), ass_color(self.color),
             ass_color(self.outline_color), ass_color(self.back_color, self.back_alpha),
-            -1 if self.bold else 0, 0, 0, 0, 100, 100, round(self.spacing * H, 1), 0, self.border_style,
-            round(self.outline * H, 1), round(self.shadow * H, 1), self.align,
+            -1 if self.bold else 0, 0, 0, 0, 100, 100, round(self.spacing * U, 1), 0, self.border_style,
+            round(self.outline * U, 1), round(self.shadow * U, 1), self.align,
             round(W * 0.08), round(W * 0.08), round(H * 0.05), 1,
         ])
 
@@ -320,11 +328,62 @@ def caption_events(words: list[dict], c: Captions, st: Style, W: int, H: int) ->
     return events
 
 
-def build_ass(plan: Plan, W: int, H: int, caption_words: list[dict] | None) -> str:
+AVOID_FACE_STYLES = {"hook", "headline", "subtitle", "kinetic", "big-number", "quote", "chapter", "cta", "label"}
+
+
+def _overlap(a0: float, a1: float, b0: float, b1: float) -> float:
+    return max(0.0, min(a1, b1) - max(a0, b0))
+
+
+def place_off_face(t: Title, st: Style, W: int, H: int, faces, fps: int,
+                   caption_band: tuple[float, float] | None = None) -> tuple[float, float] | None:
+    """If a named-position title would cover a face (or the captions), return a better (x, y); else None.
+
+    The eyes-to-mouth zone is protected hardest, captions are never covered, and hair/forehead
+    overlap is acceptable when the frame is tight. Explicit [x, y] positions are the editor's choice."""
+    if faces is None or isinstance(t.pos, (list, tuple)) or t.style not in AVOID_FACE_STYLES:
+        return None
+    a, b = int(t.start * fps), int(t.end * fps) + 1
+    win = faces[a:b]
+    win = win[np.isfinite(win[:, 1])] if len(win) else win
+    if len(win) == 0:
+        return None
+    core = (float(np.min(win[:, 1] - win[:, 2] * 0.45)), float(np.max(win[:, 1] + win[:, 2] * 0.5)))
+    whole = (float(np.min(win[:, 1] - win[:, 2] * 0.8)), float(np.max(win[:, 1] + win[:, 2] * 0.85)))
+    U = type_unit(W, H)
+    n_lines = max(t.text.count("\n") + 1, len(t.text) // 18 + 1)
+    half = n_lines * st.size * U * 0.62 / H
+    x, y0 = POSITIONS.get(t.pos, POSITIONS["center"])
+
+    def cost(y: float) -> float:
+        lo, hi = y - half, y + half
+        c = _overlap(lo, hi, *core) * 20 + _overlap(lo, hi, *whole) * 2
+        if caption_band:
+            c += _overlap(lo, hi, *caption_band) * 50
+        if lo < 0.07 or hi > 0.9:
+            c += 100
+        return c + abs(y - y0) * 0.05  # prefer staying near the requested spot
+
+    if cost(y0) < 1e-3:
+        return None
+    cands = [y0, 0.12, 0.16, 0.22, whole[1] + half + 0.015, core[1] + half + 0.01, 0.80, 0.86]
+    best = min(cands, key=cost)
+    return None if abs(best - y0) < 1e-3 else (x, best)
+
+
+def build_ass(plan: Plan, W: int, H: int, caption_words: list[dict] | None, faces=None, log=print) -> str:
     styles: list[Style] = []
     events: list[str] = []
+    caption_band = None
+    if plan.captions and caption_words:
+        ch = plan.captions.size * type_unit(W, H) * 1.35 / H  # up to two lines
+        caption_band = (plan.captions.y - ch, plan.captions.y + ch)
     for t in plan.titles:
         st, extra = title_style(t, plan.brand)
+        moved = place_off_face(t, st, W, H, faces, plan.fps, caption_band)
+        if moved:
+            log(f"  moved title {t.text[:24]!r} to y={moved[1]:.2f} so it doesn't cover a face")
+            t = Title(**{**t.__dict__, "pos": [moved[0], moved[1]]})
         styles.append(st)
         events += title_events(t, st, extra, W, H)
     if plan.captions and caption_words:

@@ -36,6 +36,10 @@ class Track:
 class _Detector:
     def __init__(self, w: int, h: int):
         import cv2
+        try:
+            cv2.utils.logging.setLogLevel(cv2.utils.logging.LOG_LEVEL_ERROR)
+        except AttributeError:
+            pass
         self.cv2 = cv2
         self.kind = "haar"
         if YUNET.exists() and hasattr(cv2, "FaceDetectorYN"):
@@ -105,6 +109,25 @@ def camera_path(target: np.ndarray, deadzone: float, follow: float) -> np.ndarra
             c += (d - np.sign(d) * deadzone) * follow
         cam[i] = c
     return cam
+
+
+def detect_image(path: Path, n_frames: int) -> Track:
+    """Face position in a still image, repeated for n_frames."""
+    from PIL import Image, ImageOps
+    import cv2
+    img = ImageOps.exif_transpose(Image.open(path)).convert("RGB")
+    arr = cv2.cvtColor(np.asarray(img), cv2.COLOR_RGB2BGR)
+    h, w = arr.shape[:2]
+    k = min(1.0, 960 / max(w, h))
+    if k < 1.0:
+        arr = cv2.resize(arr, (int(w * k), int(h * k)), interpolation=cv2.INTER_AREA)
+        h, w = arr.shape[:2]
+    b = _Detector(w, h).biggest(arr)
+    n = max(n_frames, 1)
+    if b is None:
+        return Track(np.full(n, 0.5), np.full(n, 0.42), np.zeros(n), False)
+    x, y, bw, bh = b
+    return Track(np.full(n, (x + bw / 2) / w), np.full(n, (y + bh * 0.45) / h), np.full(n, bh / h), True)
 
 
 def detect_track(path: Path, src_in: float, src_out: float, n_frames: int, cache_dir: Path | None = None,

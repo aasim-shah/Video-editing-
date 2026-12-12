@@ -12,6 +12,8 @@ import shutil
 import time
 from pathlib import Path
 
+import numpy as np
+
 from .grades import finish_filters
 from .media import FONTS_DIR, StudioError, probe, require_ffmpeg, run
 from .plan import Plan, load_plan
@@ -191,13 +193,24 @@ def render(plan_path: str | Path, *, draft: bool = False, output: str | Path | N
 
     # 1. segments
     seg_files = []
+    face_parts = []
+    want_faces = bool(plan.titles) or bool(plan.captions)
     for seg in plan.segments:
         log(f"  [{seg.index + 1}/{len(plan.segments)}] {seg.path.name} {seg.src_in:.2f}-{seg.src_out:.2f}s"
             f" fit={seg.fit}{' motion=' + seg.motion if seg.motion != 'none' else ''}"
             f"{' punch x' + str(len(seg.punches)) if seg.punches else ''}")
-        seg_files.append(render_segment(seg, plan, rs, work, log))
+        f_out, faces = render_segment(seg, plan, rs, work, log, want_faces)
+        seg_files.append(f_out)
+        face_parts.append(faces)
     durs = _segment_durations(seg_files)
     joins, total = join_plan(plan, durs)
+    # face positions on the output timeline (for keeping text off faces)
+    timeline_faces = np.full((int(round(total * plan.fps)) + 2, 3), np.nan)
+    for start, faces in zip(plan.segment_starts(), face_parts):
+        if faces is not None:
+            i0 = int(round(start * plan.fps))
+            k = min(len(faces), len(timeline_faces) - i0)
+            timeline_faces[i0:i0 + k] = faces[:k]
 
     # 2. audio mix
     log("  mixing audio" + (" (music ducked under speech)" if plan.music and plan.music.duck else ""))
@@ -225,7 +238,7 @@ def render(plan_path: str | Path, *, draft: bool = False, output: str | Path | N
         caption_words = [w for w in caption_words if w["s"] < total]
         if not caption_words:
             log("  (no speech found for captions)")
-    ass_text = build_ass(plan, W, H, caption_words)
+    ass_text = build_ass(plan, W, H, caption_words, timeline_faces, log)
     ass_file = work / "titles.ass"
     ass_file.write_text(ass_text, encoding="utf-8")
 

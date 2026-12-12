@@ -1,0 +1,18 @@
+{
+  "format": "reel",
+  "fps": 30,
+  "sources": {
+    "a": "raw/REPLACE_ME.mp4"
+  },
+  "grade": "natural",
+  "timeline": [
+    {"src": "a", "in": 0, "out": 5, "fit": "track"}
+  ],
+  "titles": [
+    {"text": "Your hook here", "start": 0.0, "end": 2.5, "style": "hook", "pos": "top", "anim": "pop"}
+  ],
+  "captions": {"source": "dialogue", "style": "bold-pop"},
+  "sfx": [],
+  "finish": {"vignette": 0.15},
+  "output": "out/final.mp4"
+}

@@ -14,7 +14,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .faces import Track, detect_track
+from .faces import Track, detect_image, detect_track
 from .grades import grade_filters
 from .media import StudioError, probe
 from .plan import Plan, Segment
@@ -216,7 +216,10 @@ def _frame_source(seg: Segment, rs: RenderSettings, max_zoom: float):
     return gen(), dw, dh, (proc, errf)
 
 
-def render_segment(seg: Segment, plan: Plan, rs: RenderSettings, work: Path, log=print) -> Path:
+def render_segment(seg: Segment, plan: Plan, rs: RenderSettings, work: Path, log=print,
+                   want_faces: bool = False) -> tuple[Path, np.ndarray | None]:
+    """Render a segment. Returns (file, faces) where faces[i] = (x, y, height) of the main face in
+    OUTPUT frame i, normalised 0..1 (NaN when no face) - used to keep titles off faces."""
     import cv2
     W, H, fps = rs.width, rs.height, rs.fps
     n = max(int(round(seg.duration * fps)), 1)
@@ -230,23 +233,21 @@ def render_segment(seg: Segment, plan: Plan, rs: RenderSettings, work: Path, log
 
     track = None
     needs_face = seg.fit == "track" or any(p.center == "face" for p in seg.punches)
-    if needs_face:
+    if needs_face or want_faces:
         if seg.kind == "image":
-            from PIL import Image
-            tmp = work / f"face_{seg.index}.png"
-            Image.open(seg.path).convert("RGB").save(tmp)
-            track = detect_track(tmp, 0, 0.04, n, work / "cache", sample_fps=1)
+            track = detect_image(seg.path, n)
         else:
             track = detect_track(seg.path, seg.src_in, seg.src_out, n, work / "cache")
             if seg.reverse:
                 track = Track(track.cx[::-1], track.cy[::-1], track.size[::-1], track.found)
         if seg.flip and track is not None:
             track = Track(1 - track.cx, track.cy, track.size, track.found)
-        if not track.found:
+        if not track.found and needs_face:
             log(f"  segment {seg.index}: no face found, framing centre instead")
 
     frames, sw, sh, dec = _frame_source(seg, rs, max_zoom)
     cam = Camera(seg, rs, sw, sh, n, track)
+    faces = np.full((n, 3), np.nan) if track is not None and track.found else None
     bg_bgr = _hex_bgr(plan.background)
 
     # ---- encoder ---------------------------------------------------------------------------
@@ -285,7 +286,13 @@ def render_segment(seg: Segment, plan: Plan, rs: RenderSettings, work: Path, log
         for i, frame in enumerate(frames):
             if i >= n:
                 break
-            last = _compose(frame, cam.matrix(i), seg.fit, W, H, bg_bgr, blank)
+            M = cam.matrix(i)
+            if faces is not None:
+                fx, fy, fh = track.at(i)
+                faces[i] = ((M[0, 0] * fx * sw + M[0, 1] * fy * sh + M[0, 2]) / W,
+                            (M[1, 0] * fx * sw + M[1, 1] * fy * sh + M[1, 2]) / H,
+                            fh * sh * math.hypot(M[0, 0], M[1, 0]) / H)
+            last = _compose(frame, M, seg.fit, W, H, bg_bgr, blank)
             enc.stdin.write(last.tobytes())
             written += 1
         # pad if the decoder delivered slightly fewer frames than the timeline needs
@@ -307,7 +314,7 @@ def render_segment(seg: Segment, plan: Plan, rs: RenderSettings, work: Path, log
     if enc.returncode != 0:
         errf.seek(0)
         raise StudioError(f"Encoding segment {seg.index} failed:\n{errf.read().decode(errors='replace')[-1200:]}")
-    return out
+    return out, faces
 
 
 def _compose(frame: np.ndarray, M: np.ndarray, fit: str, W: int, H: int, bg_bgr, blank: np.ndarray) -> np.ndarray:

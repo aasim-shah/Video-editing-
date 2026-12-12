@@ -17,18 +17,39 @@ def make_cover(video: str | Path, out: str | Path, t: float, title: str = "", br
     from PIL import Image, ImageDraw, ImageFilter, ImageFont
     brand = brand or {}
     W, H = size
-    frame = grab_frame(Path(video), t, width=W)
+    from .faces import _Detector
+    frame = grab_frame(Path(video), t, width=max(W, 1280))
+    fh, fw = frame.shape[:2]
+    face = _Detector(fw, fh).biggest(frame)
     img = Image.fromarray(frame[:, :, ::-1]).convert("RGB")
-    # cover-crop to the requested size
+    # cover-crop to the requested size, centred on the face when there is one
     sc = max(W / img.width, H / img.height)
     img = img.resize((int(img.width * sc + 0.5), int(img.height * sc + 0.5)), Image.LANCZOS)
-    x0, y0 = (img.width - W) // 2, (img.height - H) // 2
+    cx, cy = img.width / 2, img.height / 2
+    if face is not None:
+        cx = (face[0] + face[2] / 2) * sc
+        cy = (face[1] + face[3] / 2) * sc
+    x0 = int(min(max(cx - W / 2, 0), img.width - W))
+    y0 = int(min(max(cy - H * 0.42, 0), img.height - H))
     img = img.crop((x0, y0, x0 + W, y0 + H))
+    face_band = None
+    if face is not None:
+        top = (face[1] * sc - y0) / H
+        bottom = ((face[1] + face[3]) * sc - y0) / H
+        face_band = (top - 0.02, bottom + 0.02)
     if title:
         # soft gradient behind the text for legibility
         grad = np.zeros((H, W), np.float32)
         ys = np.linspace(0, 1, H)[:, None]
         centre = {"upper": 0.3, "center": 0.5, "lower": 0.7}.get(position, 0.3)
+        if face_band is not None:
+            # keep the title off the face, inside the 3:4 profile-grid crop (y 0.125..0.875)
+            est = 0.09 * max(len(title) // 14 + 1, 1) / 2  # rough half-height of the text block
+            def overlap(c):
+                return max(0.0, min(c + est, face_band[1]) - max(c - est, face_band[0]))
+            cands = [centre, 0.2, 0.3, face_band[1] + est + 0.02, face_band[0] - est - 0.02, 0.7, 0.78]
+            cands = [c for c in cands if 0.14 + est <= c <= 0.86 - est] or [centre]
+            centre = min(cands, key=lambda c: (overlap(c) * 10 + abs(c - centre) * 0.1))
         grad[:] = np.clip(1 - np.abs(ys - centre) / 0.28, 0, 1) * 0.55
         shade = Image.fromarray((grad * 255).astype(np.uint8))
         img = Image.composite(Image.new("RGB", (W, H), (0, 0, 0)), img, shade)

@@ -1,0 +1,17 @@
+{
+  "_about": "Photo/clip montage cut to music: cuts on beats (use `studio beats`), Ken Burns on stills, voiceover optional.",
+  "format": "portrait",
+  "sources": {"p1": "raw/photo1.jpg", "p2": "raw/photo2.jpg", "c1": "raw/clip1.mp4", "music": "raw/music.mp3"},
+  "grade": "film",
+  "timeline": [
+    {"src": "p1", "dur": 2.0, "motion": "kenburns-in"},
+    {"src": "c1", "in": 0, "dur": 2.0, "fit": "cover", "transition": {"type": "dissolve", "dur": 0.4}},
+    {"src": "p2", "dur": 2.0, "motion": "pan-right", "transition": {"type": "smooth-left", "dur": 0.35}}
+  ],
+  "titles": [
+    {"text": "Weekend in the mountains", "start": 0.3, "end": 2.6, "style": "quote", "anim": "fade"}
+  ],
+  "music": {"file": "music", "gain_db": -8, "duck": false, "fade_out": 2.0},
+  "finish": {"grain": 0.25, "vignette": 0.25, "fade_in": 0.4, "fade_out": 1.0},
+  "output": "out/final.mp4"
+}

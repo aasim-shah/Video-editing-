@@ -1,0 +1,15 @@
+{
+  "_about": "Faceless explainer: voiceover drives the edit, b-roll on top, captions from the voiceover.",
+  "format": "reel",
+  "sources": {"vo": "raw/vo.wav", "b1": "raw/broll1.mp4", "b2": "raw/broll2.mp4", "music": "raw/music.mp3"},
+  "grade": "cinematic",
+  "timeline": [
+    {"src": "b1", "in": 0, "dur": 3.0, "fit": "blur", "motion": "kenburns-in"},
+    {"src": "b2", "in": 0, "dur": 3.0, "fit": "cover", "motion": "drift", "transition": {"type": "whip-left", "dur": 0.25}}
+  ],
+  "voiceover": {"file": "vo", "start": 0.2},
+  "captions": {"source": "voiceover", "style": "boxed"},
+  "music": {"file": "music", "gain_db": -18},
+  "sfx": [{"name": "whoosh", "at": 2.85}],
+  "output": "out/final.mp4"
+}
