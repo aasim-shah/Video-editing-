@@ -57,6 +57,6 @@ which platform). Otherwise make a professional call and say what you chose.
 - `studio/plan.py` schema & validation · `segments.py` frame pipeline (decode -> camera matrix -> encode) ·
   `faces.py` YuNet tracking + virtual camera · `render.py` assembly, audio mix, loudness, final encode ·
   `titles.py` ASS titles/captions + face-aware placement · `transcribe.py` faster-whisper · `analyze.py`
-  autocut/scenes/beats · `sfx.py` synthesised effects · `grades.py` · `qc.py` · `cover.py` · `tts.py`.
+  autocut/scenes/beats · `sfx.py` synthesised effects · `music.py` original music beds · `grades.py` · `qc.py` · `cover.py` · `tts.py`.
 - Tests: `.venv/bin/python -m pytest -q tests` (includes real renders). Keep them green.
 - Only permissively licensed dependencies (MIT/BSD/Apache/OFL). No GPL-only or non-commercial code.
