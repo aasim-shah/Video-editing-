@@ -1,0 +1,23 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Your footage and renders never go into git (this repo is public)
+projects/*/
+!projects/README.md
+work/
+out/
+*.mp4
+*.mov
+*.mkv
+*.m4a
+*.wav
+*.mp3
+
+# Caches
+assets/sfx/generated/
+models/piper/
+models/whisper/
+.DS_Store
