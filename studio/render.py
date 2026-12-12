@@ -226,7 +226,10 @@ def render(plan_path: str | Path, *, draft: bool = False, output: str | Path | N
         a_master = (f"loudnorm=I={plan.audio.loudness}:TP={plan.audio.true_peak}:LRA=11:"
                     f"measured_I={loud['input_i']}:measured_TP={loud['input_tp']}:measured_LRA={loud['input_lra']}:"
                     f"measured_thresh={loud['input_thresh']}:offset={loud['target_offset']}:linear=true,"
-                    f"aresample=48000")
+                    # brick-wall safety: sharp SFX transients and the AAC encoder can overshoot the ceiling,
+                    # so limit at 4x oversampling (catches inter-sample peaks) with a little headroom
+                    f"aresample=192000,alimiter=limit={10 ** ((plan.audio.true_peak - 1.5) / 20):.4f}:"
+                    f"attack=0.1:release=40:level=false,aresample=48000")
     else:
         a_master = "anull"
 
