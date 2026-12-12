@@ -27,7 +27,8 @@ def require_ffmpeg() -> None:
 
 def run(cmd: list[str], *, quiet: bool = True, input_bytes: bytes | None = None) -> subprocess.CompletedProcess:
     """Run a command, raising StudioError with ffmpeg's own message on failure."""
-    proc = subprocess.run(cmd, input=input_bytes, capture_output=True)
+    proc = subprocess.run(cmd, input=input_bytes, capture_output=True,
+                          stdin=None if input_bytes is not None else subprocess.DEVNULL)
     if proc.returncode != 0:
         err = proc.stderr.decode("utf-8", "replace").strip().splitlines()
         tail = "\n".join(err[-15:])
