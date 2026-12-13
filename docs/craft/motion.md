@@ -48,9 +48,11 @@ Phones suit mobile apps. A web product is shown as **browser windows in 3D** wit
    sharp when the window is enlarged). Many landing pages carry polished sample-data previews of the app;
    capture those windows by position rather than old dashboard screenshots, which can show real customer
    data or personal emails. Never use a screen with someone's personal data.
-2. **Windows:** round the corners (alpha), use them as `image` layers with `yaw`/`pitch`, and make them
-   **big**: 1.2-1.4x the frame width, partly off-frame. A whole desktop window at frame width is unreadable
-   on a phone.
+2. **Windows:** round the corners (alpha), use them as `image` layers with `yaw`/`pitch` and
+   `"device": "window"`, about 0.86 of the frame width, and keep them **fully inside the frame** once they
+   settle. Windows and cards resting cut off by the edge look broken on a phone (the owner's verdict on
+   the first RunMyPharmacy cut); the renderer warns and the review blocks it. Readability comes from the
+   callouts, not from oversizing the window. Only wipes and deliberate peeks bleed (`"bleed": true`).
 3. **Callouts:** capture single UI elements (a revenue card, the "complete sale" button, an expiry badge)
    and pop them out of the window towards the camera (`z` -0.1 to -0.2, `back` ease, shadow). This is what
    makes a dense UI readable and is the core move of SaaS promos.

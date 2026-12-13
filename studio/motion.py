@@ -293,6 +293,42 @@ def project(w: float, h: float, s: dict, W: int, H: int) -> np.ndarray:
     return np.stack([W / 2 + f * pts[:, 0] / z, H / 2 + f * pts[:, 1] / z], 1).astype(np.float32)
 
 
+def framing_issues(layers: list, W: int, H: int, dur: float, tol: float = -0.012) -> list[dict]:
+    """Phones, windows and cards that sit cut off by the frame edge once they have settled.
+
+    Moving through the edge (flying in or out) is fine; resting half outside the frame reads as a mistake
+    on a phone, and so does touching it: resting layers keep a margin of at least 1.2% of the width (tol).
+    A layer that is meant to bleed off (a colour wipe, a deliberate peek) sets "bleed": true."""
+    issues = []
+    for kind, obj, L in layers:
+        if kind not in ("phone", "image") or L.get("bleed"):
+            continue
+        th, tw = (obj.bh, obj.bw) if kind == "phone" else obj.shape[:2]
+        keys = L.get("keys", [])
+        t0, t1 = L.get("from", 0.0), min(L.get("to", dur), dur)
+        worst = None
+        for lt in np.arange(0.0, max(t1 - t0, 0.0), 1 / 15):
+            st = keyed(keys, lt)
+            if st["opacity"] < 0.5:
+                continue
+            a, b = project(tw, th, st, W, H), project(tw, th, keyed(keys, lt + 0.1), W, H)
+            if float(np.abs(b - a).max()) > 0.02 * W:          # still flying: not resting yet
+                continue
+            x0, y0 = a.min(0)
+            x1, y1 = a.max(0)
+            if x1 < 0 or y1 < 0 or x0 > W or y0 > H:            # fully off-frame (parked before entering)
+                continue
+            over = {"left": -x0, "right": x1 - W, "top": -y0, "bottom": y1 - H}
+            edge, px = max(over.items(), key=lambda kv: kv[1])
+            if px > tol * W and (worst is None or px > worst["px"]):
+                worst = {"layer": Path(L.get("file", "phone")).name, "t": round(float(t0 + lt), 2),
+                         "edge": edge, "px": int(px), "share": round(float(px / (x1 - x0 if edge in ("left", "right")
+                                                                                 else y1 - y0)), 2)}
+        if worst:
+            issues.append(worst)
+    return issues
+
+
 def draw_plane(canvas: np.ndarray, tex: np.ndarray, s: dict, shadow: float = 0.28) -> None:
     H, W = canvas.shape[:2]
     h, w = tex.shape[:2]
@@ -699,6 +735,10 @@ def render_scene(scene_path: Path, out: Path, log=print) -> Path:
             layers.append(("image", np.asarray(im, np.float32) / 255, L))
         else:
             raise StudioError(f"Unknown layer type {kind!r}")
+    cut_off = framing_issues(layers, W, H, dur)
+    for c in cut_off:
+        log(f"  WARNING {Path(scene_path).name}: {c['layer']} rests {c['px']} px ({c['share']:.0%}) past (or against) the "
+            f"{c['edge']} edge at {c['t']} s. Keep it inside the frame, or mark it \"bleed\": true if intended.")
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
     enc = subprocess.Popen(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24",
@@ -761,6 +801,8 @@ def render_scene(scene_path: Path, out: Path, log=print) -> Path:
             obj.close()
     # Sidecar for `studio review`: what text this scene puts on screen, and when.
     meta = {"scene": str(scene_path), "dur": dur, "phones": sum(1 for L in spec["layers"] if L["type"] == "phone"),
+            "windows": sum(1 for L in spec["layers"] if L["type"] == "image" and L.get("device") == "window"),
+            "cut_off": cut_off,
             "text": [{"at": max(0.0, L.get("from", 0) + L.get("at", 0)), "lines": L["lines"],
                       "font_px_frac": round(L.get("size", 0.07) * 0.56, 4), "weight": L.get("weight", 800),
                       "box": bool(L.get("box"))} for L in spec["layers"] if L["type"] == "text"]}

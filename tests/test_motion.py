@@ -41,3 +41,19 @@ def test_scene_renders_phone_text_and_image(tmp_path):
     info = probe(out)
     assert (info.width, info.height) == (180, 320)
     assert abs(info.duration - 0.6) < 0.15
+
+
+def test_framing_flags_layers_resting_past_the_edge():
+    import numpy as np
+    from studio.motion import framing_issues
+    W, H = 1080, 1920
+    card = np.zeros((300, 600, 4))
+    inside = {"type": "image", "keys": [{"t": 0, "x": 0.5, "y": 0.5}]}
+    cut = {"type": "image", "file": "w.png", "keys": [{"t": 0, "x": 0.2, "y": 0.5}]}          # 600 px wide at x=216
+    flying = {"type": "image", "keys": [{"t": 0, "x": -0.5, "y": 0.5}, {"t": 0.3, "x": 0.5, "y": 0.5, "ease": "expo"}]}
+    wipe = {"type": "image", "bleed": True, "keys": [{"t": 0, "x": 0.2, "y": 0.5}]}
+    assert framing_issues([("image", card, inside)], W, H, 1.0) == []
+    issues = framing_issues([("image", card, cut)], W, H, 1.0)
+    assert issues and issues[0]["edge"] == "left" and issues[0]["layer"] == "w.png"
+    assert framing_issues([("image", card, flying)], W, H, 1.0) == []      # settles inside
+    assert framing_issues([("image", card, wipe)], W, H, 1.0) == []

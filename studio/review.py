@@ -160,12 +160,21 @@ def review(video: str | Path, plan_path: str | Path | None = None) -> dict:
                   critical=True)
         flat = [s for s in plan.segments if s.kind == "image" and s.fit in ("blur", "contain")
                 and _aspect_off(s.path, plan.width, plan.height)]
-        phones = sum(m.get("phones", 0) for m in _scene_meta(plan))
+        metas = _scene_meta(plan)
+        phones = sum(m.get("phones", 0) + m.get("windows", 0) for m in metas)
         if flat or phones:
             check("product: screens shown in a device", 10, 0.0 if flat else 1.0,
-                  f"{len(flat)} flat screenshot shot(s)" if flat else f"{phones} 3D phone shot(s)",
+                  f"{len(flat)} flat screenshot shot(s)" if flat else f"{phones} 3D device/window shot(s)",
                   "Present app screens in a 3D phone (`studio motion`, docs/craft/motion.md), not as flat images.",
                   critical=True)
+
+        cut = [(Path(m["scene"]).stem, c) for m in metas for c in m.get("cut_off", [])]
+        if metas:
+            check("framing: nothing cut off by the frame edge", 8, 0.0 if cut else 1.0,
+                  "; ".join(f"{sc}: {c['layer']} {c['share']:.0%} past the {c['edge']} edge at {c['t']} s"
+                            for sc, c in cut[:4]) if cut else "every device, window and card rests inside the frame",
+                  "Keep resting devices, windows and cards inside the frame with a margin; only colour wipes and "
+                  "deliberate peeks bleed (mark them \"bleed\": true).", critical=True)
 
     # --- motion: longest near-static stretch, ignoring a final hold of <= 1.2 s (end card)
     static = diff < 1.0
