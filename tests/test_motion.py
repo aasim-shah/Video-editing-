@@ -57,3 +57,23 @@ def test_framing_flags_layers_resting_past_the_edge():
     assert issues and issues[0]["edge"] == "left" and issues[0]["layer"] == "w.png"
     assert framing_issues([("image", card, flying)], W, H, 1.0) == []      # settles inside
     assert framing_issues([("image", card, wipe)], W, H, 1.0) == []
+
+
+def test_popping_words_never_swallow_the_space_between_them():
+    from studio.motion import _text_layer
+    W, H = 1080, 1920
+    draw = _text_layer({"type": "text", "lines": ["on paper?"], "accent": ["paper?"], "at": 0, "y": 0.5,
+                        "size": 0.15, "color": "#000000", "accent_color": "#000000", "anim": "pop"}, W, H)
+    settled = np.ones((H, W, 3), np.float32)
+    draw(settled, 3.0)
+    ink = settled.sum(2) < 1.5
+    cols = np.where(ink.any(0))[0]
+    i = int(np.argmax(np.diff(cols)))                   # the widest gap is the space between the words
+    g0, g1 = cols[i] + 1, cols[i + 1] - 1
+    assert g1 - g0 > 20, "expected a visible space between the words"
+    for t in np.arange(0.0, 1.2, 1 / 30):
+        c = np.ones((H, W, 3), np.float32)
+        draw(c, float(t))
+        m = int((g1 - g0) * 0.25)                       # the bounce may eat a quarter of the space, no more
+        mid = (c[:, g0 + m:g1 - m].sum(2) < 1.5).any()
+        assert not mid, f"words touch at t={t:.2f}s"

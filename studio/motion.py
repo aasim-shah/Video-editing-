@@ -411,8 +411,12 @@ def _text_layer(spec: dict, W: int, H: int):
             gap_px = gap
         x = int(spec.get("x", 0.5) * W - line_w / 2) if spec.get("align", "center") == "center" \
             else int(spec.get("x", 0.08) * W)
+        # A word popping on its own may overshoot into at most a quarter of the space on each side, so the space
+        # still reads mid-bounce (a big accent word at 110% otherwise swallows it: "onpaper?").
+        ink_gap = font.getlength(" ") + gap
         for im in imgs:
-            words.append((im, x, y, order))
+            cap = 1 + 0.5 * ink_gap / max(im.shape[1] - 2 * pad, 1) if len(imgs) > 1 else 9.0
+            words.append((im, x, y, order, cap))
             x += im.shape[1] + gap_px
             order += 1
         y += lh + 2 * pad - (pad if box else 2 * pad)
@@ -423,7 +427,7 @@ def _text_layer(spec: dict, W: int, H: int):
     def draw(canvas: np.ndarray, t: float) -> None:
         if t < at or t > out + 0.4:
             return
-        for im, x, y, k in words:
+        for im, x, y, k, cap in words:
             u = (t - at - k * stagger) / dur
             if u <= 0:
                 continue
@@ -445,7 +449,7 @@ def _text_layer(spec: dict, W: int, H: int):
                 src = im[a0 - top:a1 - top]
                 yy = a0
             elif anim == "pop":
-                sc = max(0.01, EASE["back"](min(u * 1.2, 1)) * (1 - ex))
+                sc = max(0.01, min(EASE["back"](min(u * 1.2, 1)), cap) * (1 - ex))
                 src = cv2.resize(im, (max(1, int(w * sc)), max(1, int(h * sc))), interpolation=cv2.INTER_AREA)
                 yy, x = y + (h - src.shape[0]) // 2, x + (w - src.shape[1]) // 2
             else:                        # fade

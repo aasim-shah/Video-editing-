@@ -117,7 +117,17 @@ def review(video: str | Path, plan_path: str | Path | None = None) -> dict:
     if plan_path:
         from .plan import load_plan
         plan = load_plan(Path(plan_path))
-        starts = plan.segment_starts()[1:]
+        seg_t = plan.segment_starts()
+        starts = seg_t[1:]
+        # A planned hard punch-in (no ramp, 5%+ zoom) is a jump cut on screen, even when the frame difference is
+        # too small to detect (pale backgrounds, small zooms). Count it as a cut and a designed moment.
+        punch_cuts = []
+        for t0, sg in zip(seg_t, plan.segments):
+            for pu in getattr(sg, "punches", []) or []:
+                at = t0 + (pu.start - sg.src_in) / (sg.speed or 1.0)
+                if pu.ease == 0 and pu.scale >= 1.05 and 0.3 < at - t0 < sg.duration - 0.3:
+                    punch_cuts.append(round(at, 3))
+        starts = sorted(starts + punch_cuts)
         if starts:
             cuts = sorted(set(round(s, 3) for s in starts) | set(c for c in cuts
                                                                   if all(abs(c - s) > 0.3 for s in starts)))
@@ -197,6 +207,12 @@ def review(video: str | Path, plan_path: str | Path | None = None) -> dict:
     for i, v in enumerate(bd):
         if v > 20 and (not events or i - events[-1] >= 4):
             events.append(i)
+    if plan is not None:
+        for pc in punch_cuts:
+            i = int(round(pc * fps)) - 1
+            if all(abs(i - e) >= 4 for e in events):
+                events.append(i)
+        events.sort()
     bars = max(dur / 2.5, 1)
     per_bar = len(events) / bars
     check("energy: a big move every bar", 10, min(per_bar, 1.0),

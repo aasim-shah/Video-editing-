@@ -65,3 +65,16 @@ Phones suit mobile apps. A web product is shown as **browser windows in 3D** wit
    strobes into stripes instead of blurring.
 7. **Structure:** problem hook -> logo reveal with the dashboard rising -> 3-4 features -> "everything
    included" cascade -> offer (only claims the site itself makes) -> end card with the URL.
+8. **Voiceover versions (any language):** write one short line per scene from claims the site makes, and
+   generate one take of the whole script so the read flows (ElevenLabs `eleven_v4` with `[excited]`/`[warmly]`
+   and `[pause]` between lines; check the take by transcribing it back with `studio transcribe`). Then
+   fit the picture to the voice, not the voice to the picture:
+   - Cut the take into one file per line at the pauses (word timings come with the take) and start each
+     line 0.15 s after its scene's cut.
+   - Lengthen each scene to hold its line, rounded up to the half-beat grid so cuts stay on the beat.
+     Keep the entrances where they were; move only the settle keys and the outgoing wipe to the new end.
+   - Land key on-screen words on the spoken word ("on paper?" on "کاغذ", "All included." on "سب کچھ شامل").
+   - Scenes now run 2.5-4 s, so add a hard punch-in on the beat (1.06-1.08, `"ease": 0`, centred) in every
+     scene over 2.5 s. The review counts planned punches as cuts.
+   - Music ducks under the voice (`"duck": true, "duck_db": 9`) and sound effects drop 3 dB.
+   The project build scripts stay local (git-ignored) with the footage.
