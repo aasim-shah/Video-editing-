@@ -1,6 +1,6 @@
 ---
 name: app-promo
-description: Make a professional promo or build-in-public reel for an app, website, product or side project - 3D phone mockups, kinetic type, brand colours, music cut to the bars, logo end card. Use when the owner mentions their app or project (e.g. CloudWink) and wants a video, launch reel, teaser, demo or "show what I'm building".
+description: Make a professional promo or build-in-public reel for an app, website, product or side project - 3D phone mockups, kinetic type, brand colours, music cut to the bars, logo end card. Use when the owner mentions their app or project (e.g. CloudWink) and wants a video, launch reel, teaser, demo or "show what I'm building". For web apps and SaaS, see docs/craft/motion.md "Web apps and SaaS" (3D browser windows, UI callouts, brand wipes).
 ---
 
 # App / product promo reel

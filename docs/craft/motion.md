@@ -39,3 +39,27 @@ guides and build-in-public founders; applied and checked on a real CloudWink ree
   Keyframes carry values forward like After Effects. Templates: `templates/scene.*.json`.
 - Crop phone screens out of App Store screenshots (no frame, rounded corners) before using them.
 - Assemble the scenes with a normal plan (hard cuts: the motion is inside the scenes), add music and SFX.
+
+## Web apps and SaaS (desktop UI in a vertical reel)
+
+Phones suit mobile apps. A web product is shown as **browser windows in 3D** with **UI callouts**:
+
+1. **Capture real screens from the live site** with Playwright (`deviceScaleFactor` 2.5-3 so text stays
+   sharp when the window is enlarged). Many landing pages carry polished sample-data previews of the app;
+   capture those windows by position rather than old dashboard screenshots, which can show real customer
+   data or personal emails. Never use a screen with someone's personal data.
+2. **Windows:** round the corners (alpha), use them as `image` layers with `yaw`/`pitch`, and make them
+   **big**: 1.2-1.4x the frame width, partly off-frame. A whole desktop window at frame width is unreadable
+   on a phone.
+3. **Callouts:** capture single UI elements (a revenue card, the "complete sale" button, an expiry badge)
+   and pop them out of the window towards the camera (`z` -0.1 to -0.2, `back` ease, shadow). This is what
+   makes a dense UI readable and is the core move of SaaS promos.
+4. **One feature per bar** (2 s at 120 BPM): headline at the top (0.075-0.09), window entering on a
+   different axis each time, one or two callouts, a sound on every pop.
+5. **Brand-colour wipes on the cuts:** a full-frame brand-colour panel slides in over the last 0.22 s of a
+   scene and out of the first 0.26 s of the next, alternating colour and direction. Light UI on a light
+   background otherwise cuts softly; the wipe gives every bar a hit.
+6. **Fast moves need `"motion_blur": 64`** in the scene: with the default cap, a large window moving fast
+   strobes into stripes instead of blurring.
+7. **Structure:** problem hook -> logo reveal with the dashboard rising -> 3-4 features -> "everything
+   included" cascade -> offer (only claims the site itself makes) -> end card with the URL.
