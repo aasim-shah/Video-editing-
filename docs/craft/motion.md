@@ -83,3 +83,8 @@ Phones suit mobile apps. A web product is shown as **browser windows in 3D** wit
      planned punches as cuts. Slower pops linger at their overshoot, so keep wide cards at 0.8 of the frame.
    - Music ducks under the voice (`"duck": true, "duck_db": 9`) and sound effects drop 3 dB.
    The project build scripts stay local (git-ignored) with the footage.
+9. **Before using a site's own screens:** look at every one at full size. Crop off anything personal (a
+   phone number in a store header, a real email) and anything that looks broken on camera (an order
+   "waiting 2002m"). Compare the claims across pages: when the home page and the pricing page disagree on
+   price, leave prices out and use the claims they agree on. Capture the nav logo as an element screenshot
+   at 8x scale rather than a favicon or og image.

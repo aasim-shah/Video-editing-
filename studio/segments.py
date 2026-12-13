@@ -16,7 +16,7 @@ import numpy as np
 
 from .faces import Track, detect_image, detect_track
 from .grades import grade_filters
-from .media import StudioError, probe
+from .media import TO_BT709, StudioError, probe
 from .plan import Plan, Segment
 
 
@@ -285,7 +285,7 @@ def render_segment(seg: Segment, plan: Plan, rs: RenderSettings, work: Path, log
     else:
         cmd += ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-map", "0:v", "-map", "1:a"]
     grade = seg.grade or plan.grade
-    vf = grade_filters(grade, plan.base_dir) + ["format=yuv420p"]
+    vf = grade_filters(grade, plan.base_dir) + [TO_BT709, "format=yuv420p"]
     cmd += ["-vf", ",".join(vf), *rs.x264, "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2",
             "-t", f"{dur:.4f}", str(out)]
     errf = tempfile.TemporaryFile()

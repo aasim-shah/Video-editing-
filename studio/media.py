@@ -12,6 +12,10 @@ FONTS_DIR = ROOT / "assets" / "fonts"
 MODELS_DIR = ROOT / "models"
 
 IMAGE_EXT = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif"}
+# RGB -> video must use the BT.709 matrix the files are tagged with. ffmpeg's default for RGB input is BT.601, and
+# phones/browsers decode by the tag, so an untagged conversion shifts every colour (brand red #DC2626 played back
+# as an orange #EA3521).
+TO_BT709 = "scale=out_color_matrix=bt709:out_range=tv"
 AUDIO_EXT = {".wav", ".mp3", ".m4a", ".aac", ".flac", ".ogg", ".opus"}
 
 

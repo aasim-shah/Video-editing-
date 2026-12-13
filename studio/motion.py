@@ -31,7 +31,7 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-from .media import FONTS_DIR, StudioError, probe, to_sdr_filters
+from .media import FONTS_DIR, StudioError, probe, to_sdr_filters, TO_BT709
 
 EASE = {
     "linear": lambda u: u,
@@ -746,7 +746,8 @@ def render_scene(scene_path: Path, out: Path, log=print) -> Path:
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
     enc = subprocess.Popen(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24",
-                            "-s", f"{W}x{H}", "-r", str(fps), "-i", "-", "-c:v", "libx264", "-preset", "medium",
+                            "-s", f"{W}x{H}", "-r", str(fps), "-i", "-", "-vf", TO_BT709,
+                            "-c:v", "libx264", "-preset", "medium",
                             "-crf", "14", "-pix_fmt", "yuv420p", "-color_primaries", "bt709", "-color_trc", "bt709",
                             "-colorspace", "bt709", str(out)], stdin=subprocess.PIPE)
     n = int(round(dur * fps))

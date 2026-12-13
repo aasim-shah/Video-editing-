@@ -73,3 +73,33 @@ def test_iphone_hdr_footage_is_tone_mapped(media):
     frame = grab_frame(out, 0.5, 180)
     assert 40 < float(np.mean(frame)) < 220   # sane SDR brightness
     assert report(out)["notes"] == [] or "Silent" in report(out)["notes"][0]
+
+
+def _pixel_as_a_phone_sees_it(path, t=0.3):
+    """Decode by the file's own colour tags (as phones and browsers do) and read the centre pixel."""
+    import subprocess
+    info = probe(path)
+    raw = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-ss", str(t), "-i", str(path), "-frames:v", "1",
+                          "-vf", "scale=in_color_matrix=auto,format=rgb24", "-f", "rawvideo", "-"],
+                         capture_output=True, check=True).stdout
+    i = ((info.height // 2) * info.width + info.width // 2) * 3
+    return tuple(raw[i:i + 3])
+
+
+@needs_ffmpeg
+def test_brand_colours_survive_motion_and_render(media):
+    """#DC2626 must play back as #DC2626, through a motion scene and through the full timeline render."""
+    import numpy as np
+    from studio.motion import render_scene
+    scene = media / "red.json"
+    scene.write_text(json.dumps({"size": [240, 432], "fps": 30, "dur": 1.0, "grain": 0,
+                                 "bg": {"type": "solid", "color": "#DC2626"}, "layers": []}))
+    clip = media / "red.mp4"
+    render_scene(scene, clip, log=lambda *_: None)
+    want = np.array([220, 38, 38])
+    assert np.abs(np.array(_pixel_as_a_phone_sees_it(clip)) - want).max() <= 4
+    plan = {"format": {"width": 240, "height": 432}, "sources": {"r": "red.mp4"},
+            "timeline": [{"src": "r", "fit": "cover", "mute": True}], "grade": "none", "output": "out/red.mp4"}
+    (media / "red_plan.json").write_text(json.dumps(plan))
+    out = render(media / "red_plan.json", log=lambda *_: None)
+    assert np.abs(np.array(_pixel_as_a_phone_sees_it(out)) - want).max() <= 5

@@ -15,7 +15,7 @@ from pathlib import Path
 import numpy as np
 
 from .grades import finish_filters
-from .media import FONTS_DIR, StudioError, probe, require_ffmpeg, run
+from .media import FONTS_DIR, TO_BT709, StudioError, probe, require_ffmpeg, run
 from .plan import Plan, load_plan
 from .segments import RenderSettings, render_segment
 from .sfx import sfx_path
@@ -274,6 +274,7 @@ def render(plan_path: str | Path, *, draft: bool = False, output: str | Path | N
         if ov.anim == "fade":
             chain.append(f"fade=t=in:st={ov.start:.3f}:d=0.3:alpha=1")
             chain.append(f"fade=t=out:st={max(end - 0.3, ov.start):.3f}:d=0.3:alpha=1")
+        chain += [TO_BT709, "format=yuva420p"]       # matched to the video, not ffmpeg's BT.601 default
         f.append(f"[{idx}:v]{','.join(chain)}[ov{k}]")
         x, y = overlay_xy(ov.pos, W, H, ow, ov.margin)
         f.append(f"{prev}[ov{k}]overlay=x={x}:y={y}:enable='between(t,{ov.start:.3f},{end:.3f})'[o{k}]")
