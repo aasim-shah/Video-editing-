@@ -69,12 +69,17 @@ Phones suit mobile apps. A web product is shown as **browser windows in 3D** wit
    generate one take of the whole script so the read flows (ElevenLabs `eleven_v4` with `[excited]`/`[warmly]`
    and `[pause]` between lines; check the take by transcribing it back with `studio transcribe`). Then
    fit the picture to the voice, not the voice to the picture:
-   - Cut the take into one file per line at the pauses (word timings come with the take) and start each
-     line 0.15 s after its scene's cut.
-   - Lengthen each scene to hold its line, rounded up to the half-beat grid so cuts stay on the beat.
-     Keep the entrances where they were; move only the settle keys and the outgoing wipe to the new end.
+   - Prefer one continuous take with full sentences (no `[pause]` tags): it sounds like a real voiceover,
+     where a take chopped into lines with gaps sounds like a list. Cut the picture on the beat nearest
+     to just before each sentence starts (word timings come with the take); the end card takes what is
+     left. Only split the take into lines when there is spare time and the read needs air.
+   - Lengthen each scene to hold its sentence. Move the settle keys and the outgoing wipe to the new end.
+   - For 25-30 s cuts, play entrances about 1.5x slower (pops ~0.5 s, text reveals ~0.75 s, wipes ~0.35 s):
+     at 16 s pace the same moves read as rushed under a voice (the owner's note: "too fast").
    - Land key on-screen words on the spoken word ("on paper?" on "کاغذ", "All included." on "سب کچھ شامل").
-   - Scenes now run 2.5-4 s, so add a hard punch-in on the beat (1.06-1.08, `"ease": 0`, centred) in every
-     scene over 2.5 s. The review counts planned punches as cuts.
+   - Scenes now run 3-4.5 s, so add a hard punch-in on the beat (1.05-1.08, `"ease": 0`, centred) once
+     the entrances settle, and a second one a little tighter (+0.03) in scenes of 4 s or more. Check the
+     tightest punch on a contact sheet: headlines and edge cards must keep a margin. The review counts
+     planned punches as cuts. Slower pops linger at their overshoot, so keep wide cards at 0.8 of the frame.
    - Music ducks under the voice (`"duck": true, "duck_db": 9`) and sound effects drop 3 dB.
    The project build scripts stay local (git-ignored) with the footage.
